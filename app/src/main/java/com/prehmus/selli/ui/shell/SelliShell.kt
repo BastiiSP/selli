@@ -24,13 +24,15 @@ import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.prehmus.selli.AppDependencies
 import com.prehmus.selli.domain.model.Person
-import com.prehmus.selli.domain.model.key
 import com.prehmus.selli.ui.SelliDeepLink
 import com.prehmus.selli.ui.calendar.CalendarScreen
 import com.prehmus.selli.ui.calendar.CalendarViewModel
 import com.prehmus.selli.ui.expenses.ExpensesScreen
 import com.prehmus.selli.ui.expenses.ExpensesViewModel
 import com.prehmus.selli.ui.home.HomeScreen
+import com.prehmus.selli.ui.household.HOUSEHOLD_ROUTE
+import com.prehmus.selli.ui.household.HouseholdScreen
+import com.prehmus.selli.ui.household.HouseholdViewModel
 import com.prehmus.selli.ui.ideen.IdeenScreen
 import com.prehmus.selli.ui.ideen.IdeenViewModel
 import com.prehmus.selli.ui.location.LocationScreen
@@ -39,8 +41,9 @@ import com.prehmus.selli.ui.settings.SettingsScreen
 import com.prehmus.selli.ui.settings.SettingsViewModel
 
 /**
- * App-Gerüst hinter dem Anmeldegate: globaler Header, fünf gleichwertige Ziele in der
- * Bottom-Navigation, Profil-/Einstellungsbereich als Vollbild darüber. Ersetzt den
+ * App-Gerüst hinter dem Anmeldegate: globaler Header, drei gleichwertige Ziele in der
+ * Bottom-Navigation (Kalender | Wir | Standort), Ideen, Kosten und Haushalt als Unterseiten
+ * von „Wir", Profil-/Einstellungsbereich als Vollbild darüber. Ersetzt den
  * früheren Zustand, in dem die Kalenderansicht der einzige Bildschirm war.
  *
  * Das [CalendarViewModel] wird hier einmal für das ganze Gerüst erzeugt und nicht pro
@@ -58,7 +61,7 @@ fun SelliShell(
     val navController = rememberNavController()
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
-    val currentDestination = SelliDestination.fromRoute(currentRoute) ?: SelliStartDestination
+    val currentDestination = bottomBarDestinationFor(currentRoute)
     // Nur noch der Profil-/Einstellungsbereich ist Vollbild ohne globale Top-/Bottom-Bar.
     // Die Ordner-Route zeigt seit dem Inline-Aufklappen die normale Ideen-Übersicht und
     // behält das Gerüst deshalb.
@@ -71,7 +74,7 @@ fun SelliShell(
             dependencies.eventCustomizationRepository,
         ),
     )
-    // Ein gemeinsamer Bestätigungs-Weg für Ideen, Kosten und Standort (siehe CloudAccessViewModel).
+    // Ein gemeinsamer Bestätigungs-Weg für Ideen, Kosten, Haushalt und Standort (siehe CloudAccessViewModel).
     val cloudAccessViewModel: CloudAccessViewModel = viewModel(
         factory = CloudAccessViewModel.factory(dependencies.cloudSessionRepository),
     )
@@ -81,8 +84,9 @@ fun SelliShell(
     // trägt keinen Ordner in der Navigation, deshalb hier zwischengehalten.
     var pendingIdeenFolderId by remember { mutableStateOf<String?>(null) }
 
-    // Antippen einer Benachrichtigung soll nicht nur den Inhalt laden, sondern auch im
-    // passenden Tab landen — sonst öffnet sich z. B. das Termin-Sheet über dem Homescreen.
+    // Antippen einer Benachrichtigung soll nicht nur den Inhalt laden, sondern auch am
+    // passenden Ziel landen — sonst öffnet sich z. B. das Termin-Sheet über dem Homescreen.
+    // Kosten und Ideen öffnen dabei als Unterseite über „Wir"; Zurück führt dorthin.
     LaunchedEffect(deepLink) {
         when (val target = deepLink) {
             null -> return@LaunchedEffect
@@ -110,8 +114,8 @@ fun SelliShell(
             navController = navController,
             startDestination = SelliStartDestination.route,
             modifier = Modifier.weight(1f),
-            // Gleichwertige Ziele: sanftes Ein-/Ausblenden statt Richtungs-Slide, der eine
-            // Hierarchie behaupten würde, die es zwischen den fünf Zielen nicht gibt.
+            // Sanftes Ein-/Ausblenden statt Richtungs-Slide — für Leistenziele wie für die
+            // Unterseiten von „Wir" dieselbe ruhige Bewegung.
             enterTransition = { fadeIn(tween(180)) + scaleIn(tween(180), initialScale = 0.96f) },
             exitTransition = { fadeOut(tween(180)) },
         ) {
@@ -168,12 +172,27 @@ fun SelliShell(
                         navController.switchTo(SelliDestination.CALENDAR)
                         calendarViewModel.onWirZeitCountdownClick()
                     },
-                    onEventClick = { event ->
-                        // Tippen führt in den Kalender-Tab und öffnet dort das Aktionen-Sheet —
-                        // dieselbe Wirkung wie ein Tap auf eine Wir-Zeit-Benachrichtigung.
-                        navController.switchTo(SelliDestination.CALENDAR)
-                        calendarViewModel.openDeepLinkedEvent(event.start.toLocalDate(), event.key())
-                    },
+                    onOpenHousehold = { navController.navigate(HOUSEHOLD_ROUTE) { launchSingleTop = true } },
+                    // Ideen und Kosten sind Unterseiten von „Wir" auf ihren bestehenden Routen —
+                    // keine zweite Route, kein eigener Screen; die Leiste hebt weiter „Wir" hervor.
+                    onOpenIdeen = { navController.switchTo(SelliDestination.IDEEN) },
+                    onOpenExpenses = { navController.switchTo(SelliDestination.EXPENSES) },
+                )
+            }
+            // Unterseite von „Wir": kein eigenes Navigationsziel, die Leiste hebt weiter „Wir"
+            // hervor (siehe bottomBarDestinationFor). Zurück und „Wir" führen zum Homescreen.
+            composable(HOUSEHOLD_ROUTE) {
+                val householdViewModel: HouseholdViewModel = viewModel(
+                    factory = HouseholdViewModel.factory(
+                        repository = dependencies.householdRepository,
+                        cloudSession = dependencies.cloudSessionRepository,
+                    ),
+                )
+                HouseholdScreen(
+                    viewModel = householdViewModel,
+                    reconfirm = cloudReconfirm,
+                    onReconfirm = cloudAccessViewModel::reconfirm,
+                    onBack = { navController.popBackStack() },
                 )
             }
             composable(SelliDestination.EXPENSES.route) {
@@ -222,6 +241,11 @@ fun SelliShell(
             SelliBottomBar(
                 current = currentDestination,
                 ownPerson = ownPerson,
+                // Haushalt, Ideen (inkl. Ordner) und Kosten: „Wir" ausgewählt, aber nicht die
+                // Übersicht selbst — dann bietet die Leiste TalkBack die Rückkehr an.
+                isOnWirSubpage = currentDestination == SelliDestination.HOME &&
+                    currentRoute != null &&
+                    currentRoute != SelliDestination.HOME.route,
                 onSelect = { destination ->
                     if (destination.route != currentRoute) navController.switchTo(destination)
                 },
@@ -231,10 +255,29 @@ fun SelliShell(
 }
 
 /**
- * Wechsel zwischen den gleichwertigen Zielen: kein wachsender Back-Stack, und der
- * Zustand des verlassenen Ziels (Scrollposition, ausgewählter Tag) bleibt erhalten.
+ * Hervorgehobener Leistenpunkt zur aktuellen Route. Alles, was kein Leistenziel ist, fällt auf
+ * das Startziel „Wir" zurück — damit heben Ideen, Kosten, die Ideen-Ordnerroute und Haushalt
+ * (keine Hauptroute, `fromRoute` liefert `null`) automatisch „Wir" hervor. Liefert stets ein
+ * Ziel aus [SelliDestination.bottomNavigation].
+ */
+internal fun bottomBarDestinationFor(route: String?): SelliDestination =
+    SelliDestination.fromRoute(route)
+        ?.takeIf { it in SelliDestination.bottomNavigation }
+        ?: SelliStartDestination
+
+/**
+ * Wechsel zwischen den Zielen: kein wachsender Back-Stack, und der Zustand des verlassenen
+ * Ziels (Scrollposition, ausgewählter Tag, aufgeklappte Ordner) bleibt erhalten. Ideen und
+ * Kosten werden über dieselbe Funktion als Unterseite über „Wir" geöffnet.
  */
 internal fun NavHostController.switchTo(destination: SelliDestination) {
+    // Haushalt wird per navigate statt switchTo geöffnet: erst ohne Zustandssicherung
+    // schließen. Sonst speichert saveState ihn unter Home, und restoreState holt ihn später
+    // ungefragt zurück. „Wir" selbst ist danach schon erreicht — die Home-Route bleibt erhalten.
+    if (currentDestination?.route == HOUSEHOLD_ROUTE) {
+        popBackStack()
+        if (destination == SelliDestination.HOME) return
+    }
     navigate(destination.route) {
         popUpTo(SelliStartDestination.route) { saveState = true }
         launchSingleTop = true

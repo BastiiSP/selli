@@ -1,19 +1,24 @@
 package com.prehmus.selli.ui.home
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -25,22 +30,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.prehmus.selli.R
-import com.prehmus.selli.domain.format.EventTimeFormatter
-import com.prehmus.selli.domain.model.CalendarEvent
+import com.prehmus.selli.domain.countdown.calculateWirZeitCountdown
 import com.prehmus.selli.ui.calendar.CalendarUiState
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.theme.selliGradient
 import java.time.LocalDateTime
 import kotlinx.coroutines.delay
 
 /**
- * Das zentrale Ziel („Wir"): die Wanderweg-Szene zur nächsten Wir-Zeit mit dem Flussgeist
- * als Begleitfigur, darunter die nächsten gemeinsamen Termine. Nimmt auf, was früher in
- * den Kalender-Header gequetscht war — und hat jetzt Platz dafür.
+ * Das zentrale Ziel („Wir"): oben die Wanderweg-Szene zur nächsten Wir-Zeit, darunter die
+ * Absprungpunkte zu den gemeinsamen Bereichen. Neue gemeinsame Funktionen kommen als weiterer
+ * [WirEntry] in die Liste — die Karten ersetzen eigene Leistenpunkte, die untere Leiste
+ * bleibt bei Kalender | Wir | Standort.
+ *
+ * Im Hochformat scrollt die ganze Seite. Auf breiten Displays bleiben die Szene links
+ * und alle Karten in einer eigenen, scrollbaren Spalte rechts erreichbar.
  *
  * Tickt minütlich, solange diese Composable in der Komposition ist — kein Hintergrundlauf.
  */
@@ -48,7 +57,9 @@ import kotlinx.coroutines.delay
 fun HomeScreen(
     uiState: CalendarUiState,
     onOpenNextWirZeit: () -> Unit,
-    onEventClick: (CalendarEvent) -> Unit,
+    onOpenHousehold: () -> Unit,
+    onOpenIdeen: () -> Unit,
+    onOpenExpenses: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var now by remember { mutableStateOf(LocalDateTime.now()) }
@@ -59,52 +70,91 @@ fun HomeScreen(
         }
     }
 
-    // Zweigeteilt statt einer LazyColumn: die Wanderweg-Szene bekommt den Großteil des
-    // Bildschirms (Basti-Feedback 14.09.2026 — vorher nur ein kleiner, fest hoher Ausschnitt),
-    // "Nächste gemeinsame Termine" bleibt darunter dauerhaft sichtbar und für sich scrollbar,
-    // statt mit der Szene gemeinsam aus dem Bild zu wandern.
-    Column(modifier = modifier.fillMaxSize()) {
-        JourneyHero(
-            uiState = uiState,
-            now = now,
-            onClick = onOpenNextWirZeit,
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1.8f)
-                .padding(start = 16.dp, end = 16.dp, top = 16.dp),
-        )
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item(key = "heading") {
-                Text(
-                    text = "Nächste gemeinsame Termine",
-                    style = MaterialTheme.typography.titleMedium,
+    val entries = listOf(
+        WirEntry(
+            title = "Haushalt",
+            description = "Aufgaben und Punkte",
+            icon = StoryMotif.HOUSEHOLD,
+            onClick = onOpenHousehold,
+        ),
+        WirEntry(
+            title = "Ideen",
+            description = "Pläne und Listen sammeln",
+            icon = StoryMotif.IDEAS,
+            onClick = onOpenIdeen,
+        ),
+        WirEntry(
+            title = "Kosten",
+            description = "Ausgaben teilen und ausgleichen",
+            icon = StoryMotif.EXPENSES,
+            onClick = onOpenExpenses,
+        ),
+    )
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize().storyPaper()) {
+        val fontScale = LocalDensity.current.fontScale
+        val wide = maxWidth >= 600.dp && maxWidth > maxHeight && maxHeight >= 180.dp * fontScale
+        if (wide) {
+            val compact = maxHeight < 290.dp
+            Row(
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                JourneyHero(
+                    uiState = uiState,
+                    now = now,
+                    onClick = onOpenNextWirZeit,
+                    modifier = Modifier.weight(1f).fillMaxHeight().padding(vertical = 12.dp),
                 )
-            }
-            if (uiState.upcomingWirZeitEvents.isEmpty()) {
-                item(key = "empty") { NoSharedEventsHint() }
-            } else {
-                items(
-                    items = uiState.upcomingWirZeitEvents,
-                    key = { event -> "${event.source}:${event.id}" },
-                ) { event ->
-                    SharedEventCard(event = event, onClick = { onEventClick(event) })
+                Column(
+                    modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
+                ) {
+                    entries.forEach { WirEntryCard(entry = it, compact = compact) }
                 }
+            }
+            return@BoxWithConstraints
+        }
+        val heroHeight = journeyHeroHeight(viewportHeight = maxHeight, fontScale = fontScale)
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            JourneyHero(
+                uiState = uiState,
+                now = now,
+                onClick = onOpenNextWirZeit,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(heroHeight),
+            )
+            entries.forEach { entry ->
+                WirEntryCard(entry = entry)
             }
         }
     }
 }
 
 /**
- * Die Szene sitzt auf einer Lila-Grün-Fläche, weil sie durchgehend mit
- * [com.prehmus.selli.ui.theme.onAccentColor] zeichnet — auf warmem Hintergrund wäre sie
- * unlesbar. Zugleich bleibt der Verlauf so das Branding-Element, das er im Header war.
+ * Feste, aus dem Viewport abgeleitete Höhe statt unbeschränkter Messung im Scroll-Container:
+ * großzügiger Anteil für die Szene, aber gedeckelt, damit die Einträge auf normalen Phones
+ * noch sichtbar bleiben. Die Mindesthöhe wächst mit der Systemschrift, damit Countdown-Text
+ * und Figuren nicht gequetscht werden — reicht der Platz nicht, scrollt die Seite.
  */
+private fun journeyHeroHeight(viewportHeight: Dp, fontScale: Float): Dp {
+    val minHeight = (HeroMinHeight * fontScale.coerceAtLeast(1f)).coerceAtMost(HeroMinHeightCap)
+    return (viewportHeight * HeroViewportFraction).coerceIn(minHeight, HeroMaxHeight)
+}
+
+private const val HeroViewportFraction = 0.58f
+private val HeroMinHeight = 200.dp
+private val HeroMinHeightCap = 340.dp
+private val HeroMaxHeight = 560.dp
+
+/** Der gemeinsame Verlauf rahmt die gemalte Himmelskulisse beim Laden ein. */
 @Composable
 private fun JourneyHero(
     uiState: CalendarUiState,
@@ -113,106 +163,71 @@ private fun JourneyHero(
     modifier: Modifier = Modifier,
 ) {
     val countdown = remember(uiState.nextWirZeitEvent, now) {
-        com.prehmus.selli.domain.countdown.calculateWirZeitCountdown(uiState.nextWirZeitEvent, now)
+        calculateWirZeitCountdown(uiState.nextWirZeitEvent, now)
     }
     Surface(
         modifier = modifier,
         shape = RoundedCornerShape(28.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        BoxWithConstraints(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(selliGradient()),
         ) {
-            // sceneHeight wächst mit dem zugewiesenen Platz statt fest zu sein (vorher 132.dp) —
-            // die Pfad-/Wolken-Geometrie in WirZeitJourneyScene skaliert bereits über Anteile von
-            // sceneHeightPx, siehe deren interne 0.28f/0.90f-Werte.
-            val sceneHeight = (maxHeight - 32.dp).coerceAtLeast(84.dp)
             WirZeitCountdownScene(
                 countdown = countdown,
                 isSyncing = uiState.isSyncing,
                 onClick = onClick,
-                sceneHeight = sceneHeight,
-                modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
-            )
-            RiverSpirit(
-                size = 84.dp,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 8.dp),
+                modifier = Modifier.fillMaxSize(),
             )
         }
     }
 }
 
-/** Termin-Karte mit Gradient-Rand als „gemeinsam"-Kennung — dieselbe dritte Kennung wie im Kalender. */
+/** Ein Absprungpunkt auf dem Wir-Screen; neue gemeinsame Bereiche ergänzen nur die Liste. */
+private data class WirEntry(
+    val title: String,
+    val description: String,
+    val icon: StoryMotif,
+    val onClick: () -> Unit,
+)
+
+/** Einstiegskarte mit dem Motiv der zugehörigen Unterseite. */
 @Composable
-private fun SharedEventCard(
-    event: CalendarEvent,
-    onClick: () -> Unit,
+private fun WirEntryCard(
+    entry: WirEntry,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
 ) {
     Surface(
-        onClick = onClick,
+        onClick = entry.onClick,
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(2.dp, selliGradient()),
+        shadowElevation = 2.dp,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = if (compact) 4.dp else 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = event.title,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                // Zentral formatiert, damit Homescreen und Tagesdetail identisch aussehen.
-                text = EventTimeFormatter.formatRange(event.start, event.end, event.isAllDay),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            event.location?.takeUnless(String::isBlank)?.let { location ->
-                Text(
-                    text = location,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            StoryArt(entry.icon, Modifier.size(if (compact) 40.dp else 56.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = entry.title, style = MaterialTheme.typography.titleMedium)
+                if (!compact) {
+                    Text(
+                        text = entry.description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-    }
-}
-
-/** Leerzustand: das Maskottchen grübelt, wenn nichts Gemeinsames ansteht. */
-@Composable
-private fun NoSharedEventsHint(modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 12.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Image(
-            painter = painterResource(R.drawable.mascot_pondering),
-            contentDescription = null,
-            modifier = Modifier.size(112.dp),
-        )
-        Text(
-            text = "Noch keine Wir-Zeit geplant",
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            text = "Legt im Kalender einen Termin an und wählt „Wir-Zeit“ als Kategorie.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-        )
     }
 }

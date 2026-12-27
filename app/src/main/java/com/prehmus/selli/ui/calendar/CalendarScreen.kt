@@ -15,13 +15,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -41,14 +42,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.domain.model.SourceLoadError
 import com.prehmus.selli.domain.repository.PlaceSuggestionRepository
-import com.prehmus.selli.ui.settings.rememberLayoutPreferences
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.event.CreateEventSheet
 import com.prehmus.selli.ui.event.EditEventSheet
 import com.prehmus.selli.ui.event.EventActionsSheet
+import com.prehmus.selli.ui.settings.rememberLayoutPreferences
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.YearMonth
@@ -97,7 +100,7 @@ fun CalendarScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        containerColor = Color.Transparent,
         // Dieses Scaffold sitzt in SelliShell zwischen dem eigenen SelliTopBar und
         // SelliBottomBar, berührt also nie die echten Bildschirmkanten. Ohne diese Zeile
         // reserviert Scaffold trotzdem Platz für Status-/Navigationsleiste (Default:
@@ -106,15 +109,6 @@ fun CalendarScreen(
         // ungenutzten schwarzen Balken unterhalb der Terminliste (Basti-Fund 14.09.2026).
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         snackbarHost = { SnackbarHost(snackbarHostState) },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = viewModel::openCreateSheet,
-                containerColor = MaterialTheme.colorScheme.primary,
-                contentColor = MaterialTheme.colorScheme.onPrimary,
-            ) {
-                Icon(imageVector = Icons.Default.Add, contentDescription = "Termin anlegen")
-            }
-        },
     ) { innerPadding ->
         // Richtung des letzten Blätterns (+1 vor, -1 zurück, 0 neutral/Ansichtswechsel)
         // steuert die Slide-Animation im SwipeNavigator. Wisch und Pfeile teilen sich
@@ -145,6 +139,7 @@ fun CalendarScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .storyPaper()
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             CalendarPeriodBar(
@@ -153,11 +148,24 @@ fun CalendarScreen(
                 onNext = goNext,
                 onRefresh = { viewModel.refresh(forceNetwork = true) },
             )
-            ViewModeSwitcher(
-                selected = uiState.viewMode,
-                onSelect = selectViewMode,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            // Der feste Platz neben der Ansichtsauswahl hält auch kleine Terminlisten frei.
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ViewModeSwitcher(
+                    selected = uiState.viewMode,
+                    onSelect = selectViewMode,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp, top = 4.dp, bottom = 4.dp),
+                )
+                FilledIconButton(
+                    onClick = viewModel::openCreateSheet,
+                    modifier = Modifier.size(48.dp),
+                    shape = MaterialTheme.shapes.medium,
+                ) {
+                    Icon(imageVector = Icons.Default.Add, contentDescription = "Termin anlegen")
+                }
+            }
 
             // Fehlgeschlagene Kalenderquellen sichtbar machen (früher still leer): so fällt
             // ein zeitweise fehlender Kalender – z. B. Mellis Dr.-Plano-Feed – sofort auf.
@@ -332,7 +340,7 @@ private fun CalendarListResizeHandle(
                 .width(44.dp)
                 .height(5.dp)
                 .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.outlineVariant),
+                .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)),
         )
     }
 }

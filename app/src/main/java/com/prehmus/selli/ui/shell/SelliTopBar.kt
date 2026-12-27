@@ -19,8 +19,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.ui.components.PersonAvatar
+import com.prehmus.selli.ui.components.storyBanner
 import com.prehmus.selli.ui.theme.onAccentColor
-import com.prehmus.selli.ui.theme.selliGradient
 
 /**
  * Schmaler, auf jedem Bildschirm sichtbarer Header: Lila-Grün-Verlauf als Branding,
@@ -38,12 +38,11 @@ fun SelliTopBar(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .background(
-                brush = selliGradient(),
-                shape = RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp),
-            )
+            .background(MaterialTheme.colorScheme.background)
             .statusBarsPadding()
-            .padding(start = 20.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
+            .clip(RoundedCornerShape(bottomStart = 24.dp, bottomEnd = 24.dp))
+            .storyBanner()
+            .padding(start = 20.dp, end = 12.dp, top = 2.dp, bottom = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -58,7 +57,8 @@ fun SelliTopBar(
             modifier = Modifier
                 .clip(CircleShape)
                 .clickable(onClick = onOpenSettings)
-                .semantics { contentDescription = "Profil und Einstellungen" },
+                .semantics { contentDescription = "Profil und Einstellungen" }
+                .padding(6.dp),
         )
     }
 }

@@ -2,7 +2,10 @@ package com.prehmus.selli.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,12 +36,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.domain.model.Account
 import com.prehmus.selli.ui.calendar.CalendarViewModel
 import com.prehmus.selli.ui.components.CoupleAvatars
 import com.prehmus.selli.ui.components.PersonAvatar
+import com.prehmus.selli.ui.components.StoryPanorama
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.event.CustomizationManagerSheet
 import com.prehmus.selli.ui.theme.onAccentColor
 import com.prehmus.selli.ui.theme.selliGradient
@@ -64,7 +70,7 @@ fun SettingsScreen(
     val calendarState by calendarViewModel.uiState.collectAsState()
     var showSwitchAccountDialog by remember { mutableStateOf(false) }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    Column(modifier = modifier.fillMaxSize().storyPaper().navigationBarsPadding()) {
         SettingsTopBar(onBack = onBack)
         Column(
             modifier = Modifier
@@ -144,7 +150,7 @@ private fun SettingsTopBar(onBack: () -> Unit, modifier: Modifier = Modifier) {
     }
 }
 
-/** Großes Profilbild auf dem Lila-Grün-Verlauf — dasselbe Branding-Element wie im Header. */
+/** Name und Panorama liegen getrennt, sodass auch lange Kontonamen lesbar bleiben. */
 @Composable
 private fun ProfileCard(account: Account?, modifier: Modifier = Modifier) {
     Surface(
@@ -152,29 +158,22 @@ private fun ProfileCard(account: Account?, modifier: Modifier = Modifier) {
         shape = RoundedCornerShape(24.dp),
         color = MaterialTheme.colorScheme.surface,
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(selliGradient())
-                .padding(vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (account != null) {
-                PersonAvatar(person = account.person, size = 96.dp)
-                Text(
-                    text = account.displayName,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = onAccentColor(),
-                )
-            } else {
-                CoupleAvatars(size = 64.dp)
-                Text(
-                    text = "Noch nicht verknüpft",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = onAccentColor(),
-                )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(contentAlignment = Alignment.Center) {
+                StoryPanorama(Modifier.fillMaxWidth().height(126.dp))
+                if (account != null) {
+                    PersonAvatar(person = account.person, size = 94.dp)
+                } else {
+                    CoupleAvatars(size = 64.dp)
+                }
             }
+            Text(
+                text = account?.displayName ?: "Noch nicht verknüpft",
+                style = MaterialTheme.typography.titleLarge,
+                color = onAccentColor(),
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().background(selliGradient()).padding(12.dp),
+            )
         }
     }
 }

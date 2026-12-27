@@ -3,6 +3,11 @@ package com.prehmus.selli.ui.preview
 import com.prehmus.selli.AppDependencies
 import com.prehmus.selli.domain.CalendarMergeService
 import com.prehmus.selli.domain.finance.prepareSettlement
+import com.prehmus.selli.domain.household.HouseholdEntry
+import com.prehmus.selli.domain.household.HouseholdPeriod
+import com.prehmus.selli.domain.household.HouseholdSnapshot
+import com.prehmus.selli.domain.household.HouseholdTask
+import com.prehmus.selli.domain.household.HouseholdTotal
 import com.prehmus.selli.domain.location.LiveShareDuration
 import com.prehmus.selli.domain.location.startLiveShare
 import com.prehmus.selli.domain.model.Account
@@ -16,6 +21,8 @@ import com.prehmus.selli.domain.model.Expense
 import com.prehmus.selli.domain.model.FreeTimeBlock
 import com.prehmus.selli.domain.model.NewCalendarEvent
 import com.prehmus.selli.domain.model.NoteFolder
+import com.prehmus.selli.domain.model.NoteFolderColor
+import com.prehmus.selli.domain.model.NoteFolderType
 import com.prehmus.selli.domain.model.NoteItem
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.model.PersonLocation
@@ -30,6 +37,7 @@ import com.prehmus.selli.domain.repository.CloudSessionRepository
 import com.prehmus.selli.domain.repository.EventCustomizationRepository
 import com.prehmus.selli.domain.repository.ExpenseRepository
 import com.prehmus.selli.domain.repository.GoogleCalendarRepository
+import com.prehmus.selli.domain.repository.HouseholdRepository
 import com.prehmus.selli.domain.repository.IcsCalendarRepository
 import com.prehmus.selli.domain.repository.LiveShareController
 import com.prehmus.selli.domain.repository.LiveShareStartResult
@@ -287,20 +295,32 @@ class PreviewDependencies : AppDependencies {
         override suspend fun loadFoldersResult(): Result<List<NoteFolder>> =
             Result.success(loadFolders())
 
-        override suspend fun addFolder(name: String, createdBy: Person): Result<NoteFolder> {
+        override suspend fun addFolder(
+            name: String,
+            createdBy: Person,
+            type: NoteFolderType,
+            color: NoteFolderColor?,
+        ): Result<NoteFolder> {
             val folder = NoteFolder(
                 id = "folder-${idCounter.incrementAndGet()}",
                 name = name,
                 createdBy = createdBy,
                 createdAt = Instant.now(),
+                type = type,
+                color = color,
             )
             folders += folder
             return Result.success(folder)
         }
 
-        override suspend fun renameFolder(id: String, name: String): Result<Unit> {
+        override suspend fun updateFolder(
+            id: String,
+            name: String,
+            type: NoteFolderType,
+            color: NoteFolderColor?,
+        ): Result<Unit> {
             val index = folders.indexOfFirst { it.id == id }
-            if (index >= 0) folders[index] = folders[index].copy(name = name)
+            if (index >= 0) folders[index] = folders[index].copy(name = name, type = type, color = color)
             return Result.success(Unit)
         }
 
@@ -441,6 +461,64 @@ class PreviewDependencies : AppDependencies {
 
         override suspend fun loadSettlementsResult(): Result<List<Settlement>> =
             Result.success(loadSettlements())
+    }
+
+    // In-Memory-Fake für den Haushalt mit denselben drei Startaufgaben wie der Server. Bewusst
+    // ohne Zeitraumfilter — die echten Summen rechnet ausschließlich der Server.
+    override val householdRepository: HouseholdRepository = object : HouseholdRepository {
+        private val tasks = mutableListOf(
+            HouseholdTask(id = "task-dishes", name = "Abwaschen", points = 2),
+            HouseholdTask(id = "task-laundry", name = "Wäsche machen", points = 3),
+            HouseholdTask(id = "task-walk", name = "Gassi gehen", points = 2),
+        )
+        private val entries = mutableListOf<HouseholdEntry>()
+
+        override suspend fun load(period: HouseholdPeriod): Result<HouseholdSnapshot> {
+            fun total(person: Person) = entries.filter { it.person == person }
+                .let { own -> HouseholdTotal(count = own.size.toLong(), points = own.sumOf { it.points.toLong() }) }
+            return Result.success(
+                HouseholdSnapshot(
+                    tasks = tasks.sortedBy { it.name },
+                    recent = entries.sortedByDescending { it.completedAt }.take(30),
+                    basti = total(Person.BASTI),
+                    melli = total(Person.MELLI),
+                    ownPerson = Person.BASTI,
+                ),
+            )
+        }
+
+        override suspend fun addTask(name: String, points: Int): Result<Unit> {
+            tasks += HouseholdTask(id = "task-${idCounter.incrementAndGet()}", name = name, points = points)
+            return Result.success(Unit)
+        }
+
+        override suspend fun updateTask(original: HouseholdTask, name: String, points: Int): Result<Unit> {
+            val index = tasks.indexOfFirst { it.id == original.id }
+            if (index >= 0) tasks[index] = tasks[index].copy(name = name, points = points)
+            return Result.success(Unit)
+        }
+
+        override suspend fun removeTask(original: HouseholdTask): Result<Unit> {
+            tasks.removeAll { it.id == original.id }
+            return Result.success(Unit)
+        }
+
+        override suspend fun complete(task: HouseholdTask): Result<Unit> {
+            val current = tasks.firstOrNull { it.id == task.id } ?: task
+            entries += HouseholdEntry(
+                id = "entry-${idCounter.incrementAndGet()}",
+                name = current.name,
+                points = current.points,
+                person = Person.BASTI,
+                completedAt = Instant.now(),
+            )
+            return Result.success(Unit)
+        }
+
+        override suspend fun undo(entryId: String): Result<Unit> {
+            entries.removeAll { it.id == entryId && it.person == Person.BASTI }
+            return Result.success(Unit)
+        }
     }
 
     override val calendarRepository: CalendarRepository = object : CalendarRepository {

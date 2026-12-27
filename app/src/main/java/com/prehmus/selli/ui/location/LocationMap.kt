@@ -12,45 +12,76 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.google.android.gms.maps.CameraUpdateFactory
 import com.google.android.gms.maps.model.CameraPosition
 import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.LatLngBounds
 import com.google.android.gms.maps.model.MapStyleOptions
+import com.google.maps.android.compose.CameraMoveStartedReason
+import com.google.maps.android.compose.CameraPositionState
 import com.google.maps.android.compose.Circle
 import com.google.maps.android.compose.GoogleMap
 import com.google.maps.android.compose.MapProperties
 import com.google.maps.android.compose.MapUiSettings
 import com.google.maps.android.compose.MarkerComposable
-import com.google.maps.android.compose.rememberCameraPositionState
 import com.google.maps.android.compose.rememberUpdatedMarkerState
 import com.prehmus.selli.R
+import com.prehmus.selli.domain.location.CameraMove
+import com.prehmus.selli.domain.location.GeoPoint
+import com.prehmus.selli.domain.location.MapPlace
+import com.prehmus.selli.domain.location.MapViewState
+import com.prehmus.selli.domain.location.bearingDelta
+import com.prehmus.selli.domain.location.fitCamera
+import com.prehmus.selli.domain.location.normalizeBearing
 import com.prehmus.selli.domain.model.LocationFreshness
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.model.PersonLocation
 import com.prehmus.selli.domain.model.freshness
 import com.prehmus.selli.domain.model.isImprecise
 import com.prehmus.selli.domain.model.isLiveSharing
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
 import com.prehmus.selli.ui.theme.onAccentColor
 import com.prehmus.selli.ui.theme.personColor
+import com.prehmus.selli.ui.theme.personLabelColor
 import java.time.Instant
+import kotlin.math.abs
+import kotlin.math.hypot
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val SINGLE_POINT_ZOOM = 12f
+private const val ROTATION_GESTURE_THRESHOLD_DEGREES = 3.0
+private val PAN_PAUSE_DISTANCE = 24.dp
 
 /**
  * Die Karte im Selli-Look: warme, gedämpfte Kartenstile (hell/dunkel folgen dem System-Theme)
@@ -58,57 +89,214 @@ import java.time.Instant
  * Marker stehen Modus (LIVE) und das echte Messalter; veraltete Positionen werden entsättigt
  * beschriftet, ungenaue bekommen einen Genauigkeitskreis.
  *
+ * Kamera: Zustand und Entscheidungen kommen aus der Domain ([viewState], [moveRequest]); diese
+ * Funktion führt sie nur aus. Beim Folgen wird die Kamera pro Frame auf die animierte
+ * Markerposition gesetzt — dieselbe lineare Bewegung wie der Marker, mit dem vom Nutzer
+ * gewählten Zoom. Gesten pausieren das Folgen ([onUserPanned]) bzw. wechseln in den freien
+ * Modus ([onUserRotated]). Die Kartenbedienung löst nie eine GPS-Messung aus.
+ *
  * Bewusst nicht enthalten: kein Schalter für die Standortfreigabe, keine Entfernungsanzeige.
  */
 @Composable
-fun LocationMap(
+internal fun LocationMap(
     locations: List<PersonLocation>,
     now: Instant,
+    viewState: MapViewState,
+    moveRequest: MapMoveRequest?,
+    cameraPositionState: CameraPositionState,
+    onUserPanned: () -> Unit,
+    onUserRotated: (Float) -> Unit,
+    showPlaces: Boolean,
+    onPlaceClick: (MapPlace) -> Unit,
     modifier: Modifier = Modifier,
+    topPadding: Dp = 0.dp,
     bottomPadding: Dp = 0.dp,
 ) {
     val darkTheme = isSystemInDarkTheme()
     val context = LocalContext.current
-    val styleOptions = remember(darkTheme) {
-        MapStyleOptions.loadRawResourceStyle(
-            context,
-            if (darkTheme) R.raw.map_style_selli_night else R.raw.map_style_selli,
-        )
+    val density = LocalDensity.current
+    val styleOptions = remember(darkTheme, showPlaces) {
+        val resource = if (darkTheme) R.raw.map_style_selli_night else R.raw.map_style_selli
+        val style = context.resources.openRawResource(resource).bufferedReader().use { it.readText() }
+        MapStyleOptions(mapStyle(style, showPlaces))
     }
-    val cameraPositionState = rememberCameraPositionState {
-        // Startausschnitt zwischen Kassel und Osnabrück – wird beim ersten Datensatz ersetzt.
-        position = CameraPosition.fromLatLngZoom(LatLng(51.7, 9.2), 7f)
-    }
+    var mapSize by remember { mutableStateOf(IntSize.Zero) }
     var hasFramedOnce by remember { mutableStateOf(false) }
+    var gestureActive by remember { mutableStateOf(false) }
+    var animating by remember { mutableStateOf(false) }
+    val positions = remember { mutableMapOf<Person, AnimatedPosition>() }
+    // Fortlaufender (nicht auf 0..360 begrenzter) Winkel, damit Drehungen den kürzesten Weg nehmen.
+    val bearingAnim = remember { Animatable(viewState.bearing) }
 
-    // Nur EINMAL automatisch einpassen. Danach nie mehr: sonst reißt es dem Nutzer die Karte
-    // bei jedem Positionsupdate unter den Fingern weg.
-    LaunchedEffect(locations.isNotEmpty()) {
-        if (hasFramedOnce || locations.isEmpty()) return@LaunchedEffect
-        hasFramedOnce = true
-        val points = locations.map { LatLng(it.latitude, it.longitude) }
-        runCatching {
-            if (points.size == 1) {
-                cameraPositionState.animate(CameraUpdateFactory.newLatLngZoom(points.first(), 12f))
-            } else {
-                val bounds = LatLngBounds.builder().apply { points.forEach(::include) }.build()
-                cameraPositionState.animate(CameraUpdateFactory.newLatLngBounds(bounds, 120))
-            }
+    val currentViewState by rememberUpdatedState(viewState)
+    val currentOnUserPanned by rememberUpdatedState(onUserPanned)
+    val currentOnUserRotated by rememberUpdatedState(onUserRotated)
+    val measured = mapSize.width > 0 && mapSize.height > 0
+    val viewport = remember(mapSize, topPadding, bottomPadding, density) {
+        with(density) {
+            mapViewport(mapSize.width, mapSize.height, topPadding.roundToPx(), bottomPadding.roundToPx(), this.density)
         }
+    }
+
+    suspend fun animateCamera(target: LatLng, zoom: Float, bearing: Float, durationMs: Int) {
+        animating = true
+        try {
+            try {
+                cameraPositionState.animate(
+                    CameraUpdateFactory.newCameraPosition(CameraPosition(target, zoom, 0f, bearing)),
+                    durationMs,
+                )
+            } catch (cancelled: CancellationException) {
+                // Eine Geste darf die Animation abbrechen; nur die eigene Abbrechung weiterreichen.
+                currentCoroutineContext().ensureActive()
+            }
+            bearingAnim.snapTo(cameraPositionState.position.bearing)
+        } finally {
+            animating = false
+        }
+    }
+
+    suspend fun fitBoth(points: List<GeoPoint>, bearing: Float) {
+        if (points.size == 1) {
+            val p = points.first()
+            animateCamera(LatLng(p.latitude, p.longitude), SINGLE_POINT_ZOOM, bearing, 800)
+            return
+        }
+        val fit = fitCamera(points, bearing.toDouble(), viewport.fit)
+        animateCamera(LatLng(fit.center.latitude, fit.center.longitude), fit.zoom.toFloat(), bearing, 800)
+    }
+
+    // Nur EINMAL automatisch einpassen. Danach nie mehr von selbst: sonst reißt es dem Nutzer
+    // die Karte bei jedem Positionsupdate unter den Fingern weg.
+    LaunchedEffect(locations.isNotEmpty(), measured) {
+        if (hasFramedOnce || locations.isEmpty() || !measured) return@LaunchedEffect
+        hasFramedOnce = true
+        fitBoth(locations.map { GeoPoint(it.latitude, it.longitude) }, currentViewState.bearing)
+    }
+
+    // Einmalige Bewegungen aus dem Zustandsautomaten (Zentrieren, Folgen starten, Ausrichten).
+    LaunchedEffect(moveRequest?.id) {
+        val request = moveRequest ?: return@LaunchedEffect
+        if (!measured) return@LaunchedEffect
+        val camera = cameraPositionState.position
+        when (val move = request.move) {
+            is CameraMove.Rotate -> {
+                // Die Kamera selbst setzt der Frame-Treiber unten; hier läuft nur der Winkel.
+                bearingAnim.snapTo(camera.bearing)
+                val delta = bearingDelta(normalizeBearing(camera.bearing.toDouble()), move.bearing.toDouble())
+                bearingAnim.animateTo(camera.bearing + delta.toFloat(), tween(durationMillis = 700))
+            }
+            is CameraMove.CenterOn -> animateCamera(
+                target = LatLng(move.point.latitude, move.point.longitude),
+                zoom = maxOf(camera.zoom, move.minZoom),
+                bearing = move.bearing ?: camera.bearing,
+                durationMs = 700,
+            )
+            is CameraMove.FitBoth -> fitBoth(
+                points = listOf(move.first, move.second),
+                bearing = move.bearing ?: camera.bearing,
+            )
+        }
+    }
+
+    // Folgen und weiches Drehen: pro Frame die Kamera auf die animierte Markerposition setzen.
+    LaunchedEffect(Unit) {
+        snapshotFlow {
+            val follow = currentViewState.follow?.takeIf { !it.paused }
+            val followPosition = follow?.let { positions[it.person]?.value }
+            FrameInput(followPosition, bearingAnim.value, bearingAnim.isRunning, gestureActive || animating)
+        }.collect { input ->
+            if (input.busy || (input.followPosition == null && !input.rotating)) return@collect
+            val camera = cameraPositionState.position
+            cameraPositionState.move(
+                CameraUpdateFactory.newCameraPosition(
+                    CameraPosition(
+                        input.followPosition ?: camera.target,
+                        camera.zoom,
+                        0f,
+                        normalizeBearing(input.bearing.toDouble()).toFloat(),
+                    ),
+                ),
+            )
+        }
+    }
+
+    // Gesten erkennen: Drehen -> freier Modus; Verschieben weg vom verfolgten Marker -> Folgen pausiert.
+    LaunchedEffect(cameraPositionState) {
+        snapshotFlow { cameraPositionState.isMoving to cameraPositionState.cameraMoveStartedReason }
+            .collect { (moving, reason) ->
+                if (moving && reason == CameraMoveStartedReason.GESTURE) {
+                    gestureActive = true
+                } else if (!moving && gestureActive) {
+                    // Erst entscheiden, dann freigeben: solange `gestureActive` gilt, zieht der
+                    // Frame-Treiber die Kamera nicht auf den verfolgten Marker zurück — sonst wäre
+                    // die Verschiebung weg, bevor sie als Pause erkannt wird.
+                    val camera = cameraPositionState.position
+                    val shown = normalizeBearing(bearingAnim.value.toDouble())
+                    val rotated = abs(bearingDelta(shown, camera.bearing.toDouble())) >=
+                        ROTATION_GESTURE_THRESHOLD_DEGREES
+                    if (rotated) currentOnUserRotated(camera.bearing)
+                    val follow = currentViewState.follow?.takeIf { !it.paused }
+                    val projection = cameraPositionState.projection
+                    val markerPosition = follow?.let { positions[it.person]?.value }
+                    if (projection != null && markerPosition != null) {
+                        val marker = projection.toScreenLocation(markerPosition)
+                        val center = projection.toScreenLocation(camera.target)
+                        val distance = hypot((marker.x - center.x).toDouble(), (marker.y - center.y).toDouble())
+                        if (distance > with(density) { PAN_PAUSE_DISTANCE.toPx() }) currentOnUserPanned()
+                    }
+                    bearingAnim.snapTo(camera.bearing)
+                    gestureActive = false
+                }
+            }
     }
 
     GoogleMap(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .onSizeChanged { mapSize = it },
         cameraPositionState = cameraPositionState,
-        contentPadding = PaddingValues(bottom = bottomPadding),
+        contentPadding = with(density) {
+            PaddingValues(top = viewport.topPx.toDp(), bottom = viewport.bottomPx.toDp())
+        },
         properties = MapProperties(mapStyleOptions = styleOptions),
-        uiSettings = MapUiSettings(zoomControlsEnabled = false, mapToolbarEnabled = false),
+        onPOIClick = { poi ->
+            if (showPlaces && poi.name.isNotBlank() && poi.placeId.isNotBlank()) {
+                onPlaceClick(MapPlace(poi.name, poi.placeId, GeoPoint(poi.latLng.latitude, poi.latLng.longitude)))
+            }
+        },
+        uiSettings = MapUiSettings(
+            zoomControlsEnabled = false,
+            mapToolbarEnabled = false,
+            // Eigener Kompass-Knopf mit Modusauswahl statt des Standard-Kompasses.
+            compassEnabled = false,
+            rotationGesturesEnabled = true,
+        ),
     ) {
         locations.forEach { location ->
-            PersonMarker(location = location, now = now)
+            key(location.person) {
+                val target = LatLng(location.latitude, location.longitude)
+                val position = positions.getOrPut(location.person) { AnimatedPosition(target) }
+                LaunchedEffect(target) { position.moveTo(target) }
+                PersonMarker(location = location, now = now, position = position.value)
+            }
         }
     }
 }
+
+internal fun mapStyle(style: String, showPlaces: Boolean): String {
+    if (showPlaces) return style
+    // Letzte Regel gewinnt. Parkflächen und die Tag-/Nachtfarben bleiben erhalten.
+    val hidePlaces = JSONObject("""{"featureType":"poi","elementType":"labels","stylers":[{"visibility":"off"}]}""")
+    return JSONArray(style).put(hidePlaces).toString()
+}
+
+private data class FrameInput(
+    val followPosition: LatLng?,
+    val bearing: Float,
+    val rotating: Boolean,
+    val busy: Boolean,
+)
 
 /**
  * Marker als Compose-Inhalt (`MarkerComposable`) statt als vorgerendertes Bitmap — so lässt
@@ -118,9 +306,8 @@ fun LocationMap(
  * unteren Bildrand (darunter ist der Schlagschatten).
  */
 @Composable
-private fun PersonMarker(location: PersonLocation, now: Instant) {
-    val target = LatLng(location.latitude, location.longitude)
-    val animated = animatedLatLng(target)
+private fun PersonMarker(location: PersonLocation, now: Instant, position: LatLng) {
+    val animated = position
     // rememberUpdatedMarkerState zieht die Position selbst nach, sobald sich `animated` ändert.
     val markerState = rememberUpdatedMarkerState(position = animated)
 
@@ -186,7 +373,7 @@ private fun FreshnessBadge(
     imprecision: String?,
 ) {
     Surface(
-        color = if (stale) MaterialTheme.colorScheme.surfaceVariant else personColor(person),
+        color = if (stale) MaterialTheme.colorScheme.surfaceVariant else personLabelColor(person),
         shape = CircleShape,
     ) {
         Column(
@@ -208,29 +395,32 @@ private fun FreshnessBadge(
  * vortäuschen, das es nicht gibt.
  *
  * Interpoliert in `Double` (nicht über einen `TwoWayConverter` auf `AnimationVector2D`), weil
- * `Float` bei Geokoordinaten nur ~1 m Auflösung hat. Auch im Live-Modus liegen Uploads
- * mindestens 10 s auseinander, die vorige Animation ist also immer beendet — der alte Zielpunkt
- * ist damit der korrekte Startpunkt.
+ * `Float` bei Geokoordinaten nur ~1 m Auflösung hat. Startet bei einer neuen Position von der
+ * aktuell angezeigten Stelle, damit auch eine unterbrochene Animation nicht springt. Marker und
+ * Kamera-Folgen lesen denselben Wert und bewegen sich dadurch exakt synchron.
  */
-@Composable
-private fun animatedLatLng(target: LatLng): LatLng {
-    var from by remember { mutableStateOf(target) }
-    var to by remember { mutableStateOf(target) }
-    val progress = remember { Animatable(1f) }
+@Stable
+private class AnimatedPosition(initial: LatLng) {
+    private var from by mutableStateOf(initial)
+    private var to by mutableStateOf(initial)
+    private val progress = Animatable(1f)
 
-    LaunchedEffect(target) {
-        if (target == to) return@LaunchedEffect
-        from = to
+    val value: LatLng
+        get() {
+            val fraction = progress.value.toDouble()
+            return LatLng(
+                from.latitude + (to.latitude - from.latitude) * fraction,
+                from.longitude + (to.longitude - from.longitude) * fraction,
+            )
+        }
+
+    suspend fun moveTo(target: LatLng) {
+        if (target == to) return
+        from = value
         to = target
         progress.snapTo(0f)
         progress.animateTo(1f, tween(durationMillis = 1_200, easing = LinearEasing))
     }
-
-    val fraction = progress.value
-    return LatLng(
-        from.latitude + (to.latitude - from.latitude) * fraction,
-        from.longitude + (to.longitude - from.longitude) * fraction,
-    )
 }
 
 /** Ruhiger Hinweis, wenn noch keine Position vorliegt — statt einer leeren grauen Fläche. */
@@ -238,18 +428,23 @@ private fun animatedLatLng(target: LatLng): LatLng {
 fun LocationEmptyHint(message: String, modifier: Modifier = Modifier) {
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Column(
+            modifier = Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.mascot_pondering),
-                contentDescription = null,
-                modifier = Modifier.size(112.dp),
-            )
+            Box(modifier = Modifier.size(136.dp)) {
+                Image(
+                    painter = painterResource(R.drawable.mascot_pondering),
+                    contentDescription = null,
+                    modifier = Modifier.align(Alignment.CenterStart).size(112.dp),
+                )
+                StoryArt(StoryMotif.LOCATION, Modifier.align(Alignment.BottomEnd).size(44.dp))
+            }
             Text(
                 text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                textAlign = TextAlign.Center,
             )
         }
     }

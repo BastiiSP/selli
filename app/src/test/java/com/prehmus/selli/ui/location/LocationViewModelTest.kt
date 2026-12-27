@@ -2,6 +2,7 @@ package com.prehmus.selli.ui.location
 
 import com.prehmus.selli.domain.location.LiveShare
 import com.prehmus.selli.domain.location.LiveShareDuration
+import com.prehmus.selli.domain.location.TravelMode
 import com.prehmus.selli.domain.model.CloudAccessState
 import com.prehmus.selli.domain.model.CloudReconfirmResult
 import com.prehmus.selli.domain.model.CloudSyncException
@@ -148,6 +149,43 @@ class LocationViewModelTest {
         assertEquals(1, controller.stopCalls)
     }
 
+    @Test
+    fun `handoff rechecks the exact displayed fix age account and cloud state`() = runTest(mainDispatcherRule.dispatcher) {
+        val repository = FakeLocations()
+        val session = FakeSession()
+        val vm = LocationViewModel(repository, session, FakeLiveShareController(), isConfigured = true)
+        val fix = location()
+        val own = Person.MELLI
+        runCurrent()
+        repository.events.emit(LocationFeedEvent.Loaded(listOf(fix)))
+        runCurrent()
+        val shown = vm.uiState.value.partnerRoute(own, session.accessState.value, fix.updatedAt)!!
+        fun checked() = vm.checkedRouteUrl(own, shown, TravelMode.WALK, fix.updatedAt)
+        assertEquals(shown.mapsUrl(TravelMode.WALK), checked())
+        assertNull(vm.checkedRouteUrl(fix.person, shown, TravelMode.WALK, fix.updatedAt))
+        assertNull(vm.checkedRouteUrl(own, shown, TravelMode.WALK, fix.updatedAt.plusSeconds(2700)))
+        for (access in CloudAccessState.entries.filterNot { it == CloudAccessState.CONNECTED }) {
+            session.accessState.value = access
+            assertNull(checked())
+        }
+        session.accessState.value = CloudAccessState.CONNECTED
+        repository.events.emit(LocationFeedEvent.Failed(CloudSyncException.ReconfirmationRequired()))
+        runCurrent()
+        assertNull(checked())
+        for (changed in listOf(listOf(fix.copy(latitude = 51.0)), listOf(fix.copy(accuracyMeters = 200.0)), emptyList())) {
+            repository.events.emit(LocationFeedEvent.Loaded(changed))
+            runCurrent()
+            assertNull(checked())
+        }
+    }
+
+    @Test
+    fun `route warnings distinguish unknown imprecise and measured accuracy`() {
+        assertEquals("Genauigkeit unbekannt", location().copy(accuracyMeters = null).routeAccuracyLabel())
+        assertEquals("Genauigkeit ± 12 m", location().routeAccuracyLabel())
+        assertEquals("ungenau (± 240 m)", location().copy(accuracyMeters = 240.0).routeAccuracyLabel())
+    }
+
     private fun location() = PersonLocation(
         person = Person.BASTI,
         latitude = 52.0,
@@ -159,7 +197,7 @@ class LocationViewModelTest {
     )
 
     private class FakeSession : CloudSessionRepository {
-        override val accessState: StateFlow<CloudAccessState> = MutableStateFlow(CloudAccessState.CONNECTED)
+        override val accessState = MutableStateFlow(CloudAccessState.CONNECTED)
         override suspend fun ensureAccess(): Result<Unit> = Result.success(Unit)
         override suspend fun reconfirmInteractively(): CloudReconfirmResult = CloudReconfirmResult.Success
     }

@@ -1,5 +1,6 @@
 package com.prehmus.selli.ui.shell
 
+import com.prehmus.selli.ui.household.HOUSEHOLD_ROUTE
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -28,8 +29,27 @@ class SelliDestinationTest {
     }
 
     @Test
-    fun `bottom navigation order puts the shared home in the middle`() {
-        assertEquals(SelliDestination.HOME, SelliDestination.entries[2])
+    fun `bottom navigation contains only calendar home and location in that order`() {
+        assertEquals(
+            listOf(SelliDestination.CALENDAR, SelliDestination.HOME, SelliDestination.LOCATION),
+            SelliDestination.bottomNavigation,
+        )
         assertEquals(SelliDestination.HOME, SelliStartDestination)
+    }
+
+    @Test
+    fun `shared pages including linked folders highlight home in the bottom bar`() {
+        val sharedRoutes = listOf(
+            HOUSEHOLD_ROUTE,
+            SelliDestination.IDEEN.route,
+            IDEEN_FOLDER_ROUTE,
+            SelliDestination.EXPENSES.route,
+        )
+        sharedRoutes.forEach { route ->
+            assertEquals(SelliDestination.HOME, bottomBarDestinationFor(route))
+        }
+        SelliDestination.bottomNavigation.forEach { destination ->
+            assertEquals(destination, bottomBarDestinationFor(destination.route))
+        }
     }
 }

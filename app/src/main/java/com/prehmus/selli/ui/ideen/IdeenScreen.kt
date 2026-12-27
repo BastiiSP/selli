@@ -2,7 +2,6 @@ package com.prehmus.selli.ui.ideen
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -16,13 +15,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -31,8 +31,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -49,17 +47,31 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.prehmus.selli.R
 import com.prehmus.selli.domain.model.NoteFolder
+import com.prehmus.selli.domain.model.NoteFolderColor
+import com.prehmus.selli.domain.model.NoteFolderType
 import com.prehmus.selli.domain.model.NoteItem
 import com.prehmus.selli.ui.components.CloudInitialLoading
 import com.prehmus.selli.ui.components.CloudIssueBanner
 import com.prehmus.selli.ui.components.CloudLoadFailedState
 import com.prehmus.selli.ui.components.CloudReconfirmUi
+import com.prehmus.selli.ui.components.MascotMood
+import com.prehmus.selli.ui.components.MeadowPortrait
+import com.prehmus.selli.ui.components.SelliMascot
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
+import com.prehmus.selli.ui.components.storyPaper
+import com.prehmus.selli.ui.theme.folderAccentColor
 
 /**
  * Sitzt in `SelliShell` zwischen `SelliTopBar`/`SelliBottomBar` — `contentWindowInsets`
@@ -104,12 +116,17 @@ fun IdeenScreen(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxSize().storyPaper(),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { IdeenHeading("Ideen", modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = viewModel::openCreateFolderSheet) {
+            FloatingActionButton(
+                onClick = viewModel::openCreateFolderSheet,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = "Ordner anlegen")
             }
         },
@@ -136,27 +153,9 @@ fun IdeenScreen(
                     subject = "Ideen",
                     modifier = Modifier.fillMaxSize(),
                 )
-                uiState.folders.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
-                    if (loadIssue != null) {
-                        CloudIssueBanner(
-                            issue = loadIssue,
-                            subject = "Ideen",
-                            reconfirm = reconfirm,
-                            onRetry = viewModel::retry,
-                            onReconfirm = onReconfirm,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                    IdeenEmptyHint(
-                        message = "Noch keine Ordner",
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (loadIssue != null) {
@@ -170,12 +169,18 @@ fun IdeenScreen(
                             )
                         }
                     }
+                    if (uiState.folders.isEmpty()) {
+                        item(key = "empty") {
+                            IdeenEmptyHint(modifier = Modifier.fillParentMaxSize())
+                        }
+                    }
                     items(items = uiState.folders, key = { it.id }) { folder ->
                         FolderCard(
                             folder = folder,
                             openCount = uiState.openCountByFolder[folder.id] ?: 0,
+                            totalCount = uiState.totalCountByFolder[folder.id] ?: 0,
                             isExpanded = folder.id in uiState.expandedFolderIds,
-                            openItems = uiState.openItems(folder.id),
+                            mainItems = uiState.mainItems(folder.id),
                             archivedItems = uiState.archivedItems(folder.id),
                             isArchiveExpanded = folder.id in uiState.expandedArchiveFolderIds,
                             onToggleExpanded = { viewModel.toggleFolderExpanded(folder.id) },
@@ -183,7 +188,7 @@ fun IdeenScreen(
                             onAddItem = { viewModel.openAddItemSheet(folder.id) },
                             onItemCheckedChange = viewModel::setChecked,
                             onItemClick = viewModel::beginEditingItem,
-                            onRename = { viewModel.beginRenaming(folder) },
+                            onEdit = { viewModel.beginEditingFolder(folder) },
                             onDelete = { viewModel.beginDeleting(folder) },
                         )
                     }
@@ -193,20 +198,26 @@ fun IdeenScreen(
     }
 
     if (uiState.isCreateFolderSheetOpen) {
-        NameInputSheet(
+        FolderSheet(
             title = "Ordner anlegen",
-            initialValue = "",
+            initialName = "",
+            isSaving = uiState.isSavingFolder,
+            error = uiState.folderSaveError,
             onSave = viewModel::createFolder,
             onDismiss = viewModel::dismissCreateFolderSheet,
         )
     }
 
-    uiState.renamingFolder?.let { folder ->
-        NameInputSheet(
-            title = "Ordner umbenennen",
-            initialValue = folder.name,
-            onSave = viewModel::renameFolder,
-            onDismiss = viewModel::dismissRenaming,
+    uiState.editingFolder?.let { folder ->
+        FolderSheet(
+            title = "Ordner bearbeiten",
+            initialName = folder.name,
+            initialType = folder.type,
+            initialColor = folder.color,
+            isSaving = uiState.isSavingFolder,
+            error = uiState.folderSaveError,
+            onSave = viewModel::saveFolderEdit,
+            onDismiss = viewModel::dismissEditingFolder,
         )
     }
 
@@ -236,6 +247,8 @@ fun IdeenScreen(
     uiState.deletingItem?.let { item ->
         AlertDialog(
             onDismissRequest = viewModel::dismissDeletingItem,
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = { StoryArt(StoryMotif.MEADOW, modifier = Modifier.size(48.dp)) },
             title = { Text("Punkt löschen?") },
             text = { Text("\"${item.text}\" wird endgültig entfernt.") },
             confirmButton = {
@@ -253,6 +266,8 @@ fun IdeenScreen(
         val total = uiState.totalCountByFolder[folder.id] ?: 0
         AlertDialog(
             onDismissRequest = viewModel::dismissDeleting,
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = { StoryArt(StoryMotif.MEADOW, modifier = Modifier.size(48.dp)) },
             title = { Text("Ordner löschen?") },
             text = {
                 Text("\"${folder.name}\" und alle $total Punkte darin werden endgültig gelöscht.")
@@ -277,8 +292,9 @@ fun IdeenScreen(
 private fun FolderCard(
     folder: NoteFolder,
     openCount: Int,
+    totalCount: Int,
     isExpanded: Boolean,
-    openItems: List<NoteItem>,
+    mainItems: List<NoteItem>,
     archivedItems: List<NoteItem>,
     isArchiveExpanded: Boolean,
     onToggleExpanded: () -> Unit,
@@ -286,7 +302,7 @@ private fun FolderCard(
     onAddItem: () -> Unit,
     onItemCheckedChange: (NoteItem, Boolean) -> Unit,
     onItemClick: (NoteItem) -> Unit,
-    onRename: () -> Unit,
+    onEdit: () -> Unit,
     onDelete: () -> Unit,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -299,8 +315,9 @@ private fun FolderCard(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 1.dp,
     ) {
-        Column {
+        Column(modifier = Modifier.folderAccentStripe(folder.color)) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -309,10 +326,11 @@ private fun FolderCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(text = folder.name, style = MaterialTheme.typography.titleSmall)
+                FolderSymbol(folder.type, folder.color)
+                Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                    Text(text = folder.name, style = MaterialTheme.typography.titleMedium)
                     Text(
-                        text = "$openCount offen",
+                        text = folderSubtitle(folder.type, openCount, totalCount),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -333,8 +351,8 @@ private fun FolderCard(
                         onDismissRequest = { menuExpanded = false },
                     ) {
                         DropdownMenuItem(
-                            text = { Text("Umbenennen") },
-                            onClick = { menuExpanded = false; onRename() },
+                            text = { Text("Bearbeiten") },
+                            onClick = { menuExpanded = false; onEdit() },
                         )
                         DropdownMenuItem(
                             text = { Text("Löschen") },
@@ -348,24 +366,41 @@ private fun FolderCard(
                 Column(modifier = Modifier.padding(bottom = 4.dp)) {
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-                    if (openItems.isEmpty() && archivedItems.isEmpty()) {
-                        Text(
-                            text = "Noch keine Punkte",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                        )
+                    if (mainItems.isEmpty()) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            if (archivedItems.isEmpty()) {
+                                StoryArt(StoryMotif.MEADOW, modifier = Modifier.size(40.dp))
+                                Text(
+                                    text = "Noch keine Punkte",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else if (folder.type == NoteFolderType.CHECKLIST) {
+                                SelliMascot(
+                                    mood = MascotMood.HAPPY,
+                                    decorative = true,
+                                    modifier = Modifier.size(40.dp),
+                                )
+                                Text("Alles erledigt", style = MaterialTheme.typography.titleSmall)
+                            }
+                        }
                     }
 
-                    openItems.forEach { item ->
+                    mainItems.forEach { item ->
                         NoteItemCard(
                             item = item,
+                            isCollection = folder.type == NoteFolderType.COLLECTION,
+                            folderColor = folder.color,
                             onCheckedChange = { checked -> onItemCheckedChange(item, checked) },
                             onClick = { onItemClick(item) },
                         )
                     }
 
-                    if (archivedItems.isNotEmpty()) {
+                    if (folder.type == NoteFolderType.CHECKLIST && archivedItems.isNotEmpty()) {
                         TextButton(
                             onClick = onToggleArchive,
                             modifier = Modifier.padding(start = 4.dp),
@@ -407,54 +442,51 @@ private fun FolderCard(
     }
 }
 
-/** Leerzustand der Ordnerliste. */
 @Composable
-private fun IdeenEmptyHint(message: String, modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+internal fun IdeenHeading(title: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        StoryArt(StoryMotif.IDEAS, modifier = Modifier.size(44.dp))
+    }
+}
+
+@Composable
+private fun IdeenEmptyHint(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.mascot_empty_state),
-                contentDescription = null,
-                modifier = Modifier.size(112.dp),
+            MeadowPortrait(MascotMood.PONDERING, size = 104.dp)
+            Text(
+                text = "Noch keine Ordner",
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
             )
-            Text(text = message, style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Mit + legst du euren ersten Ordner an.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** Der Akzent bleibt am logischen Zeilenanfang; Textflächen bleiben neutral. */
 @Composable
-private fun NameInputSheet(
-    title: String,
-    initialValue: String,
-    onSave: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    var value by remember { mutableStateOf(initialValue) }
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 24.dp)
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text("Name") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Button(
-                onClick = { onSave(value) },
-                enabled = value.isNotBlank(),
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Speichern") }
-        }
+internal fun Modifier.folderAccentStripe(color: NoteFolderColor?): Modifier {
+    val accent = color?.let { folderAccentColor(it) } ?: return this
+    return drawBehind {
+        val width = 4.dp.toPx()
+        val left = if (layoutDirection == androidx.compose.ui.unit.LayoutDirection.Ltr) 0f else size.width - width
+        drawRect(accent, topLeft = Offset(left, 0f), size = Size(width, size.height))
     }
 }

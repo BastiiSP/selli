@@ -420,7 +420,7 @@ class CalendarViewModelTest {
         }
 
     @Test
-    fun `upcoming wir zeit events expose the next shared events in order`() =
+    fun `wir zeit countdown selects the earliest upcoming shared event`() =
         runTest(mainDispatcherRule.dispatcher) {
             // Bewusst relativ zu echtem "heute": refreshNextWirZeitEvent nimmt LocalDate.now()
             // als Fensterstart und LocalDateTime.now() als Vergleichszeitpunkt.
@@ -433,7 +433,6 @@ class CalendarViewModelTest {
             advanceUntilIdle()
 
             val state = fixture.viewModel.uiState.value
-            assertEquals(listOf("first", "second"), state.upcomingWirZeitEvents.map { it.id })
             assertEquals("first", state.nextWirZeitEvent?.id)
         }
 

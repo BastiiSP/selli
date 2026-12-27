@@ -25,7 +25,12 @@ fun Person.partner(): Person = if (this == Person.MELLI) Person.BASTI else Perso
 
 fun LiveShareDuration.label(): String = when (this) {
     LiveShareDuration.MINUTES_15 -> "15 Minuten"
+    LiveShareDuration.MINUTES_30 -> "30 Minuten"
     LiveShareDuration.HOUR_1 -> "1 Stunde"
+    LiveShareDuration.MINUTES_90 -> "90 Minuten"
+    LiveShareDuration.HOURS_2 -> "2 Stunden"
+    LiveShareDuration.HOURS_4 -> "4 Stunden"
+    LiveShareDuration.HOURS_6 -> "6 Stunden"
     LiveShareDuration.HOURS_8 -> "8 Stunden"
 }
 
@@ -81,3 +86,8 @@ fun PersonLocation.imprecisionLabel(): String? {
 }
 
 private val CLOCK_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+internal fun PersonLocation.routeAccuracyLabel(): String {
+    val meters = accuracyMeters?.takeIf { it.isFinite() && it > 0 } ?: return "Genauigkeit unbekannt"
+    return imprecisionLabel() ?: "Genauigkeit ± ${meters.roundToInt().coerceAtLeast(1)} m"
+}

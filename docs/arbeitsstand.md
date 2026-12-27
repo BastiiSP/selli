@@ -1,0 +1,18 @@
+# Arbeitsstand – Selli
+
+Stand 27.12.2026. Die `selli.apk` (0.2.0, Versionscode 2) enthält [Standort und Navigation](../README.md#standort-und-navigation) mit antippbaren Kartenorten und der Übergabe einzelner Ziele an Google Maps. Sie setzt den [verbindlichen, von Studio Ghibli inspirierten Stil](../AGENTS.md#verbindliches-design) in Hell und Dunkel um. Die Illustrationen sind lokal gebündelt. Die [Wir-Übersicht](../README.md#wir) zeigt das vertraute Fellknäul auf der animierten Insel mit gemalten Texturen und öffnet Haushalt, Ideen und Kosten. Das Termin-Plus sitzt neben der Kalenderansicht. Die APK ist mit demselben Schlüssel wie die Vorgängerversion signiert.
+Die [Migration](../supabase/migrations/20261227101440_selli_household.sql) ist im Selli-Projekt aktiv.
+Die Spalten für [Ordnertyp und Farbe](../supabase/migrations/20261024120000_selli_note_folder_type_color.sql) sowie die Felder für die Live-Freigabe wurden im aktiven Schema lesend bestätigt. Die Navigation benötigt keine Datenbankänderung.
+
+## Prüfung und Betrieb
+
+- Der Debug-Build, die Kompilierung der Android-Tests und alle 516 Unit-Tests einschließlich 103 Standort- und 22 Haushaltstests waren erfolgreich. Paketname und Signatur entsprechen der vorherigen APK.
+- 37 Prüfungen mit Beispieldaten liefen lokal unter Robolectric. Darin enthalten sind alle acht Android-Tests zu [Kartenaktionen](../app/src/androidTest/java/com/prehmus/selli/ui/location/MapActionSheetTest.kt), [Navigation](../app/src/androidTest/java/com/prehmus/selli/ui/home/WirNavigationTest.kt) und [Darstellung](../app/src/androidTest/java/com/prehmus/selli/ui/StoryScreenTest.kt). Die übrigen 29 liefen in einer temporären Testumgebung. Diese Prüfungen separat vom regulären Gradle-Build ausführen, da parallele Läufe Testklassen überschreiben können.
+- OpenAI prüfte die Zielauswahl, Änderungen während der Routenwahl, Rückfall auf den Browser, Schriftvergrößerung und Barrierefreiheit. Nachgeprüft wurden der freie Kameraausschnitt zwischen beiden Bedienleisten, Kontraste, Schaltflächenrollen und getrennte Aktionen für Folgen und Live-Freigabe. Google prüfte anonymisierte Dialogbilder, synthetische Linkausgaben und die korrigierte Kameramessung unabhängig. Dabei blieben keine wesentlichen Befunde offen.
+- Die frühere Gestaltungsprüfung umfasste 56 lokale Prüfungen einschließlich dreier Renderläufe und eine unabhängige Bildprüfung durch Google.
+- Die Datenbanktests prüften Zeitraumgrenzen und die vollständige Summe bei begrenztem Verlauf lokal. Im aktiven Projekt wurden Rechte, Zuordnung und Rücknahme mit simulierten Rollen geprüft. Der Test rollte alle Testeinträge zurück. Die Supabase-Prüfung meldete keine neuen Hinweise.
+- OpenAI prüfte die Anthropic-Oberfläche, Anthropic die OpenAI-Datenlogik. Nachgeprüft wurden insbesondere Kontozuordnung, konkurrierende Änderungen, Schreibsperre, Navigation und große Schrift.
+- Auf echten Geräten sind die Bildrate der Insel, Systemleisten, TalkBack, die Karte mit antippbaren Orten und vollständiger Pin-Darstellung, der Wechsel zu Google Maps und die tatsächliche Zielführung, das Widget im Launcher und die Abläufe mit zwei angemeldeten Konten einschließlich Kontowechsel noch zu prüfen. Bei unterschiedlichen Google- und Cloud-Konten sperrt der Haushalt Zugriffe bis zur Kontobestätigung. Andere Cloud-Bereiche können die alte Sitzung noch nutzen und eine erneute Aktualisierung auslösen. Bei unbestätigter Speicherung vor erneutem Eintragen den Verlauf prüfen.
+
+Für den Cloud-/Standortbetrieb gilt [Supabase scharfstellen](runbooks/supabase-scharfstellen.md).
+Die [früheren Pläne und Designs](superpowers) dokumentieren historische Entscheidungen.

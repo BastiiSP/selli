@@ -12,6 +12,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.prehmus.selli.R
+import com.prehmus.selli.ui.components.storyPaper
 
 /** Welche Stufe der Standort-Berechtigung noch fehlt. */
 enum class LocationPermissionStep { FOREGROUND, BACKGROUND, GRANTED }
@@ -91,21 +93,28 @@ fun LocationPermissionCard(
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 4.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 20.dp),
+                .storyPaper()
+                .padding(horizontal = 20.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.mascot_pondering),
-                contentDescription = null,
-                modifier = Modifier.size(96.dp),
-            )
-            Text(text = title, style = MaterialTheme.typography.titleMedium)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Image(
+                    painter = painterResource(R.drawable.mascot_pondering),
+                    contentDescription = null,
+                    modifier = Modifier.size(56.dp),
+                )
+                Text(text = title, style = MaterialTheme.typography.titleMedium)
+            }
             Text(
                 text = body,
                 style = MaterialTheme.typography.bodyMedium,

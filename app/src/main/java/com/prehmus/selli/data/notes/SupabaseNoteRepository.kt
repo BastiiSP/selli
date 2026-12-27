@@ -5,6 +5,8 @@ import com.prehmus.selli.data.supabase.logCloudError
 import com.prehmus.selli.domain.logging.CalendarLogger
 import com.prehmus.selli.domain.logging.NoOpCalendarLogger
 import com.prehmus.selli.domain.model.NoteFolder
+import com.prehmus.selli.domain.model.NoteFolderColor
+import com.prehmus.selli.domain.model.NoteFolderType
 import com.prehmus.selli.domain.model.NoteItem
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.notes.LinkPreview
@@ -31,23 +33,41 @@ class SupabaseNoteRepository(
             .mapNotNull(NoteFolderRow::toDomain)
     }
 
-    override suspend fun addFolder(name: String, createdBy: Person): Result<NoteFolder> = client.withSession { supabase ->
+    override suspend fun addFolder(
+        name: String,
+        createdBy: Person,
+        type: NoteFolderType,
+        color: NoteFolderColor?,
+    ): Result<NoteFolder> = client.withSession { supabase ->
         val folder = NoteFolder(
             id = UUID.randomUUID().toString(),
             name = name,
             createdBy = createdBy,
             createdAt = Instant.now(),
+            type = type,
+            color = color,
         )
         supabase.from(FOLDERS_TABLE).insert(NoteFolderRow.from(folder))
         folder
     }.onFailure { error -> logError(SOURCE_ADD_FOLDER, error) }
 
-    override suspend fun renameFolder(id: String, name: String): Result<Unit> = client.withSession { supabase ->
-        supabase.from(FOLDERS_TABLE).update({ set("name", name) }) {
+    override suspend fun updateFolder(
+        id: String,
+        name: String,
+        type: NoteFolderType,
+        color: NoteFolderColor?,
+    ): Result<Unit> = client.withSession { supabase ->
+        supabase.from(FOLDERS_TABLE).update(
+            {
+                set("name", name)
+                set("folder_type", type.name)
+                set("color_key", color?.key)
+            },
+        ) {
             filter { eq("id", id) }
         }
         Unit
-    }.onFailure { error -> logError(SOURCE_RENAME_FOLDER, error) }
+    }.onFailure { error -> logError(SOURCE_UPDATE_FOLDER, error) }
 
     override suspend fun deleteFolder(id: String): Result<Unit> = client.withSession { supabase ->
         supabase.from(FOLDERS_TABLE).delete { filter { eq("id", id) } }
@@ -144,7 +164,7 @@ class SupabaseNoteRepository(
         const val FOLDERS_TABLE = "note_folders"
         const val ITEMS_TABLE = "note_items"
         const val SOURCE_ADD_FOLDER = "Supabase-Ordner anlegen"
-        const val SOURCE_RENAME_FOLDER = "Supabase-Ordner umbenennen"
+        const val SOURCE_UPDATE_FOLDER = "Supabase-Ordner bearbeiten"
         const val SOURCE_DELETE_FOLDER = "Supabase-Ordner löschen"
         const val SOURCE_ADD_ITEM = "Supabase-Punkt anlegen"
         const val SOURCE_UPDATE_ITEM = "Supabase-Punkt bearbeiten"

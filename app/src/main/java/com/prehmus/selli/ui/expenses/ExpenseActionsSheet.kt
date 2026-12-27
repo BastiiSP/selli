@@ -4,10 +4,15 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -19,15 +24,19 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.domain.model.Expense
 import com.prehmus.selli.domain.model.Person
+import com.prehmus.selli.ui.theme.personSoftColor
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -51,16 +60,21 @@ fun ExpenseActionsSheet(
     val amount = amountText.replace(',', '.').toDoubleOrNull()
     val canSave = amount != null && amount > 0.0 && description.isNotBlank()
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .imePadding()
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = "Ausgabe bearbeiten", style = MaterialTheme.typography.titleLarge)
+            ExpenseHeading("Ausgabe bearbeiten")
 
             if (expense.settlementId != null) {
                 Text(
@@ -75,6 +89,8 @@ fun ExpenseActionsSheet(
                 value = amountText,
                 onValueChange = { amountText = it },
                 label = { Text("Betrag (€)") },
+                textStyle = MaterialTheme.typography.titleLarge,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -93,6 +109,10 @@ fun ExpenseActionsSheet(
                         selected = paidBy == person,
                         onClick = { paidBy = person },
                         shape = SegmentedButtonDefaults.itemShape(index, Person.entries.size),
+                        colors = SegmentedButtonDefaults.colors(
+                            activeContainerColor = personSoftColor(person),
+                            activeContentColor = MaterialTheme.colorScheme.onSurface,
+                        ),
                     ) {
                         Text(if (person == Person.MELLI) "Melli" else "Basti")
                     }
@@ -101,9 +121,13 @@ fun ExpenseActionsSheet(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text(text = "Datum: ${spentAt.format(DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))}")
+                Text(
+                    text = "Datum: ${spentAt.format(DateTimeFormatter.ofPattern("d. MMMM yyyy", Locale.GERMAN))}",
+                    modifier = Modifier.weight(1f),
+                )
                 TextButton(onClick = { showDatePicker = true }) { Text("Ändern") }
             }
 
@@ -131,6 +155,7 @@ fun ExpenseActionsSheet(
         )
         DatePickerDialog(
             onDismissRequest = { showDatePicker = false },
+            colors = DatePickerDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
             confirmButton = {
                 TextButton(onClick = {
                     datePickerState.selectedDateMillis?.let { millis ->

@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -32,8 +33,11 @@ import com.prehmus.selli.domain.model.CalendarEvent
 import com.prehmus.selli.domain.model.EventCategory
 import com.prehmus.selli.ui.components.CategoryChip
 import com.prehmus.selli.ui.components.MascotMood
+import com.prehmus.selli.ui.components.MeadowPortrait
 import com.prehmus.selli.ui.components.PersonPill
-import com.prehmus.selli.ui.components.SelliMascot
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
+import com.prehmus.selli.ui.components.eventTimelineStyle
 import com.prehmus.selli.ui.theme.personColor
 import com.prehmus.selli.ui.theme.selliGradient
 import java.time.LocalDate
@@ -51,45 +55,49 @@ fun DayDetail(
     onEventClick: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
-        Text(
-            text = day.format(DayTitleFormat),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-        )
-        if (events.isEmpty()) {
-            EmptyDay(bothFree = bothFree, modifier = Modifier.fillMaxWidth())
-        } else {
-            val rows = remember(events) { events.toEventListRows() }
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(
-                    start = 16.dp, end = 16.dp, bottom = 96.dp,
-                ),
+    val rows = remember(events) { events.toEventListRows() }
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = 16.dp),
+    ) {
+        item {
+            Row(
+                modifier = Modifier.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                items(
-                    items = rows,
-                    key = { row ->
-                        when (row) {
-                            is EventListRow.Single ->
-                                "single:${row.event.source}:${row.event.id}"
-                            is EventListRow.Group ->
-                                "group:${row.wirTermin.source}:${row.wirTermin.id}"
-                        }
-                    },
-                ) { row ->
-                    when (row) {
-                        is EventListRow.Single ->
-                            EventCard(
-                                event = row.event,
-                                onClick = { onEventClick(row.event) },
-                            )
-                        is EventListRow.Group ->
-                            EventGroupCard(row = row, onEventClick = onEventClick)
-                    }
+                StoryArt(StoryMotif.CALENDAR, Modifier.size(32.dp))
+                Text(
+                    text = day.format(DayTitleFormat),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+        if (rows.isEmpty()) {
+            item { EmptyDay(bothFree = bothFree, modifier = Modifier.fillMaxWidth()) }
+        }
+        items(
+            items = rows,
+            key = { row ->
+                when (row) {
+                    is EventListRow.Single ->
+                        "single:${row.event.source}:${row.event.id}"
+                    is EventListRow.Group ->
+                        "group:${row.wirTermin.source}:${row.wirTermin.id}"
                 }
+            },
+        ) { row ->
+            when (row) {
+                is EventListRow.Single ->
+                    EventCard(
+                        event = row.event,
+                        onClick = { onEventClick(row.event) },
+                    )
+                is EventListRow.Group ->
+                    EventGroupCard(row = row, onEventClick = onEventClick)
             }
         }
     }
@@ -136,14 +144,15 @@ private fun EventGroupCard(
 private fun EventCard(event: CalendarEvent, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = MaterialTheme.shapes.large,
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
         shadowElevation = 2.dp,
         onClick = onClick,
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier
+                .background(eventTimelineStyle(event).fill)
+                .padding(10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             // Farbkapsel: Personenfarbe, bzw. der Lila-Grün-Verlauf für Wir-Zeit
@@ -191,7 +200,7 @@ private fun EventCard(event: CalendarEvent, onClick: () -> Unit, modifier: Modif
                             event.location?.takeIf { it.isNotBlank() }?.let { append("  ·  $it") }
                         },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSurface,
                         // Mehrtägige Termine werden länger — höchstens zwei Zeilen, damit
                         // die Karten in der Liste nicht ungleich hoch werden.
                         maxLines = 2,
@@ -214,19 +223,17 @@ private fun EventCard(event: CalendarEvent, onClick: () -> Unit, modifier: Modif
 /** Leerzustand mit Maskottchen — freut sich, wenn beide frei sind. */
 @Composable
 private fun EmptyDay(bothFree: Boolean, modifier: Modifier = Modifier) {
-    Column(
-        modifier = modifier.padding(vertical = 24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        SelliMascot(
-            mood = if (bothFree) MascotMood.HAPPY else MascotMood.EMPTY,
-            modifier = Modifier.size(72.dp),
-        )
+        MeadowPortrait(if (bothFree) MascotMood.HAPPY else MascotMood.EMPTY, size = 66.dp)
         Text(
             text = if (bothFree) "Ihr habt beide frei — Zeit für euch!" else "Hier steht nichts an.",
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
         )
     }
 }

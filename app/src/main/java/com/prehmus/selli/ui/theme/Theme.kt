@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import com.prehmus.selli.ui.components.StoryIllustrations
 
 // Folgt automatisch dem System-Theme (kein manueller Umschalter) — siehe Designkonzept.
 // Dynamic Color (Material You) bleibt bewusst aus: Die Personenfarben Lila/Grün sind
@@ -14,13 +15,22 @@ private val LightColors = lightColorScheme(
     onPrimary = WarmSurface,
     primaryContainer = MelliPurpleSoft,
     onPrimaryContainer = InkText,
-    secondary = BastiGreen,
+    secondary = ForestGreen,
     onSecondary = WarmSurface,
     secondaryContainer = BastiGreenSoft,
     onSecondaryContainer = InkText,
     background = WarmBackground,
     onBackground = InkText,
     surface = WarmSurface,
+    surfaceContainerLowest = WarmSurface,
+    surfaceContainerLow = WarmSurface,
+    surfaceContainer = WarmBackground,
+    surfaceContainerHigh = WarmBackground,
+    surfaceContainerHighest = WarmSurfaceVariant,
+    tertiary = FolderHoney,
+    onTertiary = WarmSurface,
+    tertiaryContainer = FolderHoneySoft,
+    onTertiaryContainer = InkText,
     onSurface = InkText,
     surfaceVariant = WarmSurfaceVariant,
     onSurfaceVariant = InkTextSoft,
@@ -40,6 +50,15 @@ private val DarkColors = darkColorScheme(
     background = NightBackground,
     onBackground = MilkText,
     surface = NightSurface,
+    surfaceContainerLowest = NightBackground,
+    surfaceContainerLow = NightSurface,
+    surfaceContainer = NightSurface,
+    surfaceContainerHigh = NightSurfaceVariant,
+    surfaceContainerHighest = NightSurfaceVariant,
+    tertiary = FolderHoneyDark,
+    onTertiary = NightBackground,
+    tertiaryContainer = FolderHoneySoftDark,
+    onTertiaryContainer = MilkText,
     onSurface = MilkText,
     surfaceVariant = NightSurfaceVariant,
     onSurfaceVariant = MilkTextSoft,
@@ -56,6 +75,6 @@ fun SelliTheme(
         colorScheme = if (darkTheme) DarkColors else LightColors,
         typography = Typography,
         shapes = SelliShapes,
-        content = content
+        content = { StoryIllustrations(content) },
     )
 }

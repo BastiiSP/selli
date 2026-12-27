@@ -5,13 +5,18 @@ import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -21,6 +26,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +44,9 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.prehmus.selli.domain.model.NoteFolderColor
 import com.prehmus.selli.domain.model.NoteItem
+import com.prehmus.selli.ui.theme.folderAccentColor
 
 /**
  * Ein einzelner Punkt innerhalb eines aufgeklappten Ordners.
@@ -53,23 +62,36 @@ internal fun NoteItemCard(
     onCheckedChange: (Boolean) -> Unit,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    isCollection: Boolean = false,
+    folderColor: NoteFolderColor? = null,
 ) {
     val context = LocalContext.current
     Column(modifier = modifier.fillMaxWidth()) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
             // Ohne Beschriftung liest TalkBack bei mehreren Punkten hintereinander nur
             // „nicht aktiviert" vor, ohne Bezug zum danebenstehenden Text.
-            Checkbox(
-                checked = item.isChecked,
-                onCheckedChange = onCheckedChange,
-                modifier = Modifier.semantics { contentDescription = "Erledigt: ${item.text}" },
-            )
+            if (isCollection) {
+                Box(modifier = Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier.size(6.dp).background(
+                            folderColor?.let { folderAccentColor(it) } ?: MaterialTheme.colorScheme.onSurfaceVariant,
+                            CircleShape,
+                        ),
+                    )
+                }
+            } else {
+                Checkbox(
+                    checked = item.isChecked,
+                    onCheckedChange = onCheckedChange,
+                    modifier = Modifier.semantics { contentDescription = "Erledigt: ${item.text}" },
+                )
+            }
             Text(
                 text = item.text,
                 style = MaterialTheme.typography.bodyMedium,
                 // Erledigte Punkte bleiben lesbar, treten aber sichtbar zurück.
-                textDecoration = if (item.isChecked) TextDecoration.LineThrough else null,
-                color = if (item.isChecked) {
+                textDecoration = if (!isCollection && item.isChecked) TextDecoration.LineThrough else null,
+                color = if (!isCollection && item.isChecked) {
                     MaterialTheme.colorScheme.onSurfaceVariant
                 } else {
                     MaterialTheme.colorScheme.onSurface
@@ -79,7 +101,7 @@ internal fun NoteItemCard(
                 modifier = Modifier
                     .weight(1f)
                     .clickable(onClick = onClick)
-                    .padding(vertical = 12.dp),
+                    .padding(top = 12.dp, bottom = 12.dp, end = 12.dp),
             )
         }
         item.url?.takeUnless(String::isBlank)?.let { url ->
@@ -88,7 +110,7 @@ internal fun NoteItemCard(
                 title = item.previewTitle,
                 imageUrl = item.previewImageUrl,
                 modifier = Modifier
-                    .padding(start = 48.dp, end = 8.dp, bottom = 8.dp)
+                    .padding(start = if (isCollection) 40.dp else 48.dp, end = 8.dp, bottom = 8.dp)
                     .clickable {
                         val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
                         runCatching { context.startActivity(intent) }
@@ -115,7 +137,10 @@ private fun LinkPreviewCard(
         shape = RoundedCornerShape(12.dp),
         color = MaterialTheme.colorScheme.surfaceVariant,
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(8.dp)) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.minimumInteractiveComponentSize().padding(8.dp),
+        ) {
             if (imageUrl != null) {
                 AsyncImage(
                     model = imageUrl,
@@ -156,20 +181,26 @@ internal fun NoteItemSheet(
     var text by remember { mutableStateOf(initialText) }
     var url by remember { mutableStateOf(initialUrl) }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = MaterialTheme.colorScheme.surface,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp)
+                .imePadding()
                 .navigationBarsPadding()
-                .padding(bottom = 24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = title, style = MaterialTheme.typography.titleLarge)
+            IdeenHeading(title)
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
                 label = { Text("Text") },
+                maxLines = 5,
                 modifier = Modifier.fillMaxWidth(),
             )
             OutlinedTextField(

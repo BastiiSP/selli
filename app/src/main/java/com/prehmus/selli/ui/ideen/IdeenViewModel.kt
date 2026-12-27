@@ -5,10 +5,12 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.prehmus.selli.domain.model.CloudAccessState
 import com.prehmus.selli.domain.model.NoteFolder
+import com.prehmus.selli.domain.model.NoteFolderColor
+import com.prehmus.selli.domain.model.NoteFolderType
 import com.prehmus.selli.domain.model.NoteItem
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.notes.archivedItems
-import com.prehmus.selli.domain.notes.openItems
+import com.prehmus.selli.domain.notes.mainItems
 import com.prehmus.selli.domain.repository.CloudSessionRepository
 import com.prehmus.selli.domain.repository.NoteRepository
 import com.prehmus.selli.ui.components.CloudIssue
@@ -23,7 +25,7 @@ import kotlinx.coroutines.launch
 
 data class IdeenUiState(
     val folders: List<NoteFolder> = emptyList(),
-    /** Punkte je Ordner, offene zuerst — Quelle für Zähler *und* aufgeklappten Inhalt. */
+    /** Unveränderte Punkte je Ordner — der Ordnertyp bestimmt die sichtbaren Listen. */
     val itemsByFolder: Map<String, List<NoteItem>> = emptyMap(),
     val openCountByFolder: Map<String, Int> = emptyMap(),
     val totalCountByFolder: Map<String, Int> = emptyMap(),
@@ -40,19 +42,25 @@ data class IdeenUiState(
     /** Warum der angezeigte Stand nicht frisch ist; null nach erfolgreichem Laden. */
     val loadIssue: CloudIssue? = null,
     val isCreateFolderSheetOpen: Boolean = false,
-    val renamingFolder: NoteFolder? = null,
+    val editingFolder: NoteFolder? = null,
     val deletingFolder: NoteFolder? = null,
     /** Ordner, für den gerade das „Punkt hinzufügen"-Sheet offen ist. */
     val addingItemToFolder: String? = null,
     val editingItem: NoteItem? = null,
     val deletingItem: NoteItem? = null,
     val isSavingItem: Boolean = false,
+    val isSavingFolder: Boolean = false,
+    val folderSaveError: String? = null,
     val userMessage: String? = null,
 ) {
-    fun openItems(folderId: String): List<NoteItem> = itemsByFolder[folderId]?.openItems().orEmpty()
+    private fun folderType(folderId: String) =
+        folders.find { it.id == folderId }?.type ?: NoteFolderType.CHECKLIST
+
+    fun mainItems(folderId: String): List<NoteItem> =
+        itemsByFolder[folderId].orEmpty().mainItems(folderType(folderId))
 
     fun archivedItems(folderId: String): List<NoteItem> =
-        itemsByFolder[folderId]?.archivedItems().orEmpty()
+        itemsByFolder[folderId].orEmpty().archivedItems(folderType(folderId))
 }
 
 /**
@@ -188,38 +196,54 @@ class IdeenViewModel(
         }
     }
 
-    fun openCreateFolderSheet() { _uiState.update { it.copy(isCreateFolderSheetOpen = true) } }
+    fun openCreateFolderSheet() { _uiState.update { it.copy(isCreateFolderSheetOpen = true, folderSaveError = null) } }
     fun dismissCreateFolderSheet() { _uiState.update { it.copy(isCreateFolderSheetOpen = false) } }
 
-    fun createFolder(name: String) {
+    fun createFolder(
+        name: String,
+        type: NoteFolderType = NoteFolderType.CHECKLIST,
+        color: NoteFolderColor? = null,
+    ) {
+        if (_uiState.value.isSavingFolder || name.isBlank()) return
+        _uiState.update { it.copy(isSavingFolder = true, folderSaveError = null) }
         viewModelScope.launch {
-            repository.addFolder(name = name, createdBy = ownPerson)
+            repository.addFolder(name = name.trim(), createdBy = ownPerson, type = type, color = color)
                 .onSuccess {
-                    _uiState.update { it.copy(isCreateFolderSheetOpen = false) }
+                    _uiState.update { it.copy(isCreateFolderSheetOpen = false, isSavingFolder = false) }
                     refresh()
                 }
                 .onFailure { error ->
                     _uiState.update {
-                        it.copy(userMessage = error.cloudActionMessage("Ordner konnte nicht angelegt werden."))
+                        it.copy(
+                            isSavingFolder = false,
+                            folderSaveError = error.cloudActionMessage("Ordner konnte nicht angelegt werden."),
+                            userMessage = error.cloudActionMessage("Ordner konnte nicht angelegt werden."),
+                        )
                     }
                 }
         }
     }
 
-    fun beginRenaming(folder: NoteFolder) { _uiState.update { it.copy(renamingFolder = folder) } }
-    fun dismissRenaming() { _uiState.update { it.copy(renamingFolder = null) } }
+    fun beginEditingFolder(folder: NoteFolder) { _uiState.update { it.copy(editingFolder = folder, folderSaveError = null) } }
+    fun dismissEditingFolder() { _uiState.update { it.copy(editingFolder = null) } }
 
-    fun renameFolder(name: String) {
-        val folder = _uiState.value.renamingFolder ?: return
+    fun saveFolderEdit(name: String, type: NoteFolderType, color: NoteFolderColor?) {
+        val folder = _uiState.value.editingFolder ?: return
+        if (_uiState.value.isSavingFolder || name.isBlank()) return
+        _uiState.update { it.copy(isSavingFolder = true, folderSaveError = null) }
         viewModelScope.launch {
-            repository.renameFolder(id = folder.id, name = name)
+            repository.updateFolder(id = folder.id, name = name.trim(), type = type, color = color)
                 .onSuccess {
-                    _uiState.update { it.copy(renamingFolder = null) }
+                    _uiState.update { it.copy(editingFolder = null, isSavingFolder = false) }
                     refresh()
                 }
                 .onFailure { error ->
                     _uiState.update {
-                        it.copy(userMessage = error.cloudActionMessage("Ordner konnte nicht umbenannt werden."))
+                        it.copy(
+                            isSavingFolder = false,
+                            folderSaveError = error.cloudActionMessage("Ordner konnte nicht gespeichert werden."),
+                            userMessage = error.cloudActionMessage("Ordner konnte nicht gespeichert werden."),
+                        )
                     }
                 }
         }

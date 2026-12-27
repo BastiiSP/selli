@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
@@ -43,6 +46,9 @@ import com.prehmus.selli.domain.model.DeletionScope
 import com.prehmus.selli.domain.model.EventCategory
 import com.prehmus.selli.ui.components.CategorySelector
 import com.prehmus.selli.ui.components.PersonPill
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
+import com.prehmus.selli.ui.components.storyPaper
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -83,10 +89,15 @@ fun EventActionsSheet(
         else -> setOf(EventCategory.WORK, EventCategory.PRIVATE)
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .storyPaper()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp),
@@ -95,6 +106,7 @@ fun EventActionsSheet(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = event.title,
@@ -112,19 +124,26 @@ fun EventActionsSheet(
                 event.isAllDay,
             )
             val timeRange = EventTimeFormatter.formatRange(event.start, event.end, event.isAllDay)
-            Text(
-                text = buildString {
-                    if (spansDays) {
-                        append(timeRange.replaceFirstChar { it.uppercase(Locale.GERMAN) })
-                    } else {
-                        append(event.start.toLocalDate().format(ActionsDayFormat))
-                        append(", $timeRange")
-                    }
-                    event.location?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                StoryArt(StoryMotif.CALENDAR, Modifier.size(36.dp))
+                Text(
+                    text = buildString {
+                        if (spansDays) {
+                            append(timeRange.replaceFirstChar { it.uppercase(Locale.GERMAN) })
+                        } else {
+                            append(event.start.toLocalDate().format(ActionsDayFormat))
+                            append(", $timeRange")
+                        }
+                        event.location?.takeIf { it.isNotBlank() }?.let { append("\n$it") }
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+            }
 
             // Ort vorhanden? Dann direkt darunter der Weg dorthin — unabhängig davon,
             // aus welchem Kalender der Termin stammt.

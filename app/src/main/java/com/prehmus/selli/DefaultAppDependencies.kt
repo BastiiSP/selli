@@ -4,6 +4,7 @@ import androidx.activity.ComponentActivity
 import com.prehmus.selli.data.customization.FileEventCustomizationRepository
 import com.prehmus.selli.data.finance.SupabaseExpenseRepository
 import com.prehmus.selli.data.google.GoogleCalendarDataRepository
+import com.prehmus.selli.data.household.SupabaseHouseholdRepository
 import com.prehmus.selli.data.ics.IcsCalendarParser
 import com.prehmus.selli.data.ics.OkHttpIcsCalendarRepository
 import com.prehmus.selli.data.notes.JsoupLinkPreviewFetcher
@@ -23,6 +24,7 @@ import com.prehmus.selli.domain.repository.CloudSessionRepository
 import com.prehmus.selli.domain.repository.EventCustomizationRepository
 import com.prehmus.selli.domain.repository.ExpenseRepository
 import com.prehmus.selli.domain.repository.GoogleCalendarRepository
+import com.prehmus.selli.domain.repository.HouseholdRepository
 import com.prehmus.selli.domain.repository.IcsCalendarRepository
 import com.prehmus.selli.domain.repository.LiveShareController
 import com.prehmus.selli.domain.repository.LocationRepository
@@ -99,7 +101,7 @@ class DefaultAppDependencies(activity: ComponentActivity) : AppDependencies {
             logger = AndroidCalendarLogger,
         )
 
-    // Supabase (Standort, Kosten, Ideen): derselbe prozessweite Client wie Standortdienst und
+    // Supabase verwendet denselben prozessweiten Client wie Standortdienst und
     // Worker, gesetzt in SelliApplication.onCreate — eine Sitzung, ein Refresh-Token. Die
     // Google-Anmeldung bleibt Quelle der Wahrheit; Supabase führt daraus eine eigene, selbst
     // erneuerte Sitzung und koppelt sich bei Verlust still neu.
@@ -126,8 +128,9 @@ class DefaultAppDependencies(activity: ComponentActivity) : AppDependencies {
     // Karte zu zeigen — gleiches Prinzip wie beim fehlenden Places-Schluessel.
     override val isLocationSharingConfigured: Boolean = supabaseClient.isConfigured
 
-    // Wiederverwendet denselben Supabase-Client wie das Standort-Feature — eine Anmeldung
-    // (per Google-ID-Token) genügt für alle drei Bereiche (Standort, Kosten, Ideen).
+    override val householdRepository: HouseholdRepository =
+        SupabaseHouseholdRepository(supabaseClient, sessionRepository)
+
     override val expenseRepository: ExpenseRepository = SupabaseExpenseRepository(
         client = supabaseClient,
         logger = AndroidCalendarLogger,

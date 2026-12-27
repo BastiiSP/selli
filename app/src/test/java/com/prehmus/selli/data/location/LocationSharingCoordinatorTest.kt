@@ -61,6 +61,26 @@ class LocationSharingCoordinatorTest {
     }
 
     @Test
+    fun `every duration expires at its deadline and clears the published end time`() = runTest {
+        for (duration in LiveShareDuration.entries) {
+            val share = startLiveShare(clock.instant(), duration)
+            storage.write(share)
+            val sharing = coordinator()
+            sharing.reconcile()
+            assertEquals(share.endsAt, repository.endTimes.last())
+            clock.now = share.endsAt.minusNanos(1)
+            assertEquals(SharingMode.LIVE, sharing.mode)
+            clock.now = share.endsAt
+            assertEquals(SharingMode.NORMAL, sharing.mode)
+            assertNull(storage.read())
+            assertNull(state.value.share)
+            sharing.reconcile()
+            assertNull(repository.endTimes.last())
+            assertTrue(state.value.published)
+        }
+    }
+
+    @Test
     fun `stop clears storage and publishes null then every normal fix uploads`() = runTest {
         start()
         val sharing = coordinator()

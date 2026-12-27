@@ -3,7 +3,10 @@
      als Ressourcen, weil RemoteViews-Drawables keine Compose-Farben kennen.
      Dark-Mode-Werte liegen in values-night/colors.xml. -->
 <resources>
-    <color name="widget_background">#FFFDFA</color>
+    <color name="widget_background">#FFFCF3</color>
+    <color name="widget_paper_top">#FFFCF3</color>
+    <color name="widget_paper_bottom">#F5EFDB</color>
+    <color name="widget_edge">#E4DFC6</color>
     <color name="person_melli">#7E58B4</color>
     <color name="person_basti">#3E8A5C</color>
 </resources>

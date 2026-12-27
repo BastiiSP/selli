@@ -6,6 +6,7 @@ import com.prehmus.selli.domain.repository.CloudSessionRepository
 import com.prehmus.selli.domain.repository.EventCustomizationRepository
 import com.prehmus.selli.domain.repository.ExpenseRepository
 import com.prehmus.selli.domain.repository.GoogleCalendarRepository
+import com.prehmus.selli.domain.repository.HouseholdRepository
 import com.prehmus.selli.domain.repository.IcsCalendarRepository
 import com.prehmus.selli.domain.repository.LiveShareController
 import com.prehmus.selli.domain.repository.LocationRepository
@@ -41,8 +42,10 @@ interface AppDependencies {
     /** Gemeinsame Ideen-Ordner/-Punkte (Supabase). Ohne Zugangsdaten eine dauerhaft leere Quelle. */
     val noteRepository: NoteRepository
 
+    val householdRepository: HouseholdRepository
+
     /**
-     * Gemeinsame Supabase-Anmeldung für Standort, Kosten und Ideen: Zustand, stille Prüfung und
+     * Gemeinsame Supabase-Anmeldung für Standort, Kosten, Ideen und Haushalt. Zustand, stille Prüfung und
      * die interaktive Bestätigung des bestehenden Google-Kontos.
      */
     val cloudSessionRepository: CloudSessionRepository

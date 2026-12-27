@@ -23,6 +23,7 @@ import com.prehmus.selli.R
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.ui.theme.onAccentColor
 import com.prehmus.selli.ui.theme.personColor
+import com.prehmus.selli.ui.theme.personLabelColor
 import com.prehmus.selli.ui.theme.selliGradient
 
 /**
@@ -75,7 +76,7 @@ fun PersonPill(
     val background = if (isSharedEvent) {
         Modifier.background(selliGradient(), CircleShape)
     } else {
-        Modifier.background(personColor(person), CircleShape)
+        Modifier.background(personLabelColor(person), CircleShape)
     }
     Box(modifier = modifier.then(background), contentAlignment = Alignment.Center) {
         Text(

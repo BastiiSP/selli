@@ -2,10 +2,11 @@ package com.prehmus.selli.ui.expenses
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -13,10 +14,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -47,13 +51,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import com.prehmus.selli.R
 import com.prehmus.selli.domain.finance.BalanceDirection
 import com.prehmus.selli.domain.model.Expense
 import com.prehmus.selli.domain.model.Person
@@ -62,6 +67,12 @@ import com.prehmus.selli.ui.components.CloudIssueBanner
 import com.prehmus.selli.ui.components.CloudLoadFailedState
 import com.prehmus.selli.ui.components.CloudReconfirmUi
 import com.prehmus.selli.ui.components.PersonPill
+import com.prehmus.selli.ui.components.MascotMood
+import com.prehmus.selli.ui.components.MeadowPortrait
+import com.prehmus.selli.ui.components.SelliMascot
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.theme.personColor
 import com.prehmus.selli.ui.theme.personSoftColor
 import java.time.ZoneId
@@ -108,12 +119,17 @@ fun ExpensesScreen(
     }
 
     Scaffold(
-        modifier = modifier.fillMaxSize(),
-        containerColor = MaterialTheme.colorScheme.background,
+        modifier = modifier.fillMaxSize().storyPaper(),
+        containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
+        topBar = { ExpenseHeading("Kosten", modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp)) },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {
-            FloatingActionButton(onClick = viewModel::openCreateSheet) {
+            FloatingActionButton(
+                onClick = viewModel::openCreateSheet,
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) {
                 Icon(imageVector = Icons.Default.Add, contentDescription = "Ausgabe eintragen")
             }
         },
@@ -140,26 +156,9 @@ fun ExpensesScreen(
                     subject = "Ausgaben",
                     modifier = Modifier.fillMaxSize(),
                 )
-                uiState.expenses.isEmpty() -> Column(modifier = Modifier.fillMaxSize()) {
-                    if (loadIssue != null) {
-                        CloudIssueBanner(
-                            issue = loadIssue,
-                            subject = "Ausgaben",
-                            reconfirm = reconfirm,
-                            onRetry = viewModel::retry,
-                            onReconfirm = onReconfirm,
-                            modifier = Modifier.padding(16.dp),
-                        )
-                    }
-                    ExpensesEmptyHint(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth(),
-                    )
-                }
                 else -> LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     if (loadIssue != null) {
@@ -173,13 +172,19 @@ fun ExpensesScreen(
                             )
                         }
                     }
-                    item(key = "balance") {
-                        BalanceCard(
-                            balance = uiState.balance,
-                            direction = uiState.balanceDirection,
-                            ownPerson = uiState.ownPerson,
-                            onSettle = viewModel::settle,
-                        )
+                    if (uiState.expenses.isEmpty()) {
+                        item(key = "empty") {
+                            ExpensesEmptyHint(modifier = Modifier.fillParentMaxSize())
+                        }
+                    } else {
+                        item(key = "balance") {
+                            BalanceCard(
+                                balance = uiState.balance,
+                                direction = uiState.balanceDirection,
+                                ownPerson = uiState.ownPerson,
+                                onSettle = viewModel::settle,
+                            )
+                        }
                     }
 
                     items(items = uiState.openExpenses, key = { it.id }) { expense ->
@@ -240,6 +245,8 @@ fun ExpensesScreen(
     uiState.deletingExpense?.let { expense ->
         AlertDialog(
             onDismissRequest = viewModel::dismissDeleting,
+            containerColor = MaterialTheme.colorScheme.surface,
+            icon = { StoryArt(StoryMotif.MEADOW, modifier = Modifier.size(48.dp)) },
             title = { Text("Ausgabe löschen?") },
             text = { Text("\"${expense.description}\" wird endgültig entfernt.") },
             confirmButton = {
@@ -318,34 +325,46 @@ private fun BalanceCard(
     ownPerson: Person,
     onSettle: () -> Unit,
 ) {
-    val amountText = formatEuro(balance)
     // Vier statt zwei Textvarianten: "schuldet"/"wird geschuldet" hängt zusätzlich davon ab,
     // wer gerade angemeldet ist (die App läuft symmetrisch auf beiden Geräten).
     val label = when (direction) {
         BalanceDirection.MELLI_OWES_BASTI -> if (ownPerson == Person.BASTI) {
-            "Melli schuldet dir $amountText €"
+            "Melli schuldet dir"
         } else {
-            "Du schuldest Basti $amountText €"
+            "Du schuldest Basti"
         }
         BalanceDirection.BASTI_OWES_MELLI -> if (ownPerson == Person.MELLI) {
-            "Basti schuldet dir $amountText €"
+            "Basti schuldet dir"
         } else {
-            "Du schuldest Melli $amountText €"
+            "Du schuldest Melli"
         }
-        BalanceDirection.SETTLED -> "Ausgeglichen 🎉"
+        BalanceDirection.SETTLED -> "Ausgeglichen"
     }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = 2.dp,
     ) {
         Column(
-            modifier = Modifier.padding(20.dp),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text(text = label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            if (direction != BalanceDirection.SETTLED) {
+            if (direction == BalanceDirection.SETTLED) {
+                SelliMascot(
+                    mood = MascotMood.HAPPY,
+                    decorative = true,
+                    modifier = Modifier.size(64.dp),
+                )
+                Text(text = label, style = MaterialTheme.typography.titleMedium)
+            } else {
+                Text(text = label, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+                Text(
+                    text = "${formatEuro(balance)} €",
+                    style = MaterialTheme.typography.headlineMedium,
+                    textAlign = TextAlign.Center,
+                )
                 Button(onClick = onSettle) { Text("Ausgleichen") }
             }
         }
@@ -360,25 +379,29 @@ private fun BalanceCard(
  * Die Karte selbst ist bewusst nicht klickbar — nur [EditCircleButton] öffnet das
  * Bearbeiten-Sheet, sonst kollidiert ein Kartentipp mit der Wisch-Geste zum Löschen.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExpenseCard(expense: Expense, isSettled: Boolean, onEdit: () -> Unit) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
+        shadowElevation = 1.dp,
         color = if (isSettled) {
             MaterialTheme.colorScheme.surfaceVariant
         } else {
             personSoftColor(expense.paidBy)
         },
     ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        FlowRow(
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+            horizontalArrangement = Arrangement.End,
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.widthIn(min = 132.dp).weight(1f).align(Alignment.CenterVertically),
+            ) {
                 Text(
                     text = expense.description,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.titleMedium,
                     textDecoration = if (isSettled) TextDecoration.LineThrough else null,
                     color = if (isSettled) {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -387,18 +410,31 @@ private fun ExpenseCard(expense: Expense, isSettled: Boolean, onEdit: () -> Unit
                     },
                 )
                 Text(
-                    text = "${formatEuro(expense.amount)} € · " +
-                        expense.spentAt.format(ExpenseDateFormat),
+                    text = expense.spentAt.format(ExpenseDateFormat),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (isSettled) {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            FlowRow(
+                modifier = Modifier.align(Alignment.CenterVertically),
+                horizontalArrangement = Arrangement.End,
             ) {
-                PersonPill(person = expense.paidBy)
-                EditCircleButton(person = expense.paidBy, onClick = onEdit)
+                Text(
+                    text = "${formatEuro(expense.amount)} €",
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.align(Alignment.CenterVertically).padding(horizontal = 8.dp),
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PersonPill(person = expense.paidBy)
+                    EditCircleButton(person = expense.paidBy, onClick = onEdit)
+                }
             }
         }
     }
@@ -449,8 +485,8 @@ private fun SettledSectionToggle(count: Int, isExpanded: Boolean, onToggle: () -
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = "Ausgeglichen ($count)",
-                style = MaterialTheme.typography.titleSmall,
+                text = "Ausgeglichene Ausgaben ($count)",
+                style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.weight(1f),
             )
@@ -489,6 +525,8 @@ private fun SettlementSeparator(group: SettledExpenseGroup) {
         Text(
             text = label,
             style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.weight(6f),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         HorizontalDivider(modifier = Modifier.weight(1f))
@@ -496,18 +534,39 @@ private fun SettlementSeparator(group: SettledExpenseGroup) {
 }
 
 @Composable
+internal fun ExpenseHeading(title: String, modifier: Modifier = Modifier) {
+    Row(modifier = modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        StoryArt(StoryMotif.EXPENSES, modifier = Modifier.size(44.dp))
+    }
+}
+
+@Composable
 private fun ExpensesEmptyHint(modifier: Modifier = Modifier) {
-    Box(modifier = modifier, contentAlignment = Alignment.Center) {
+    Box(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center,
+    ) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.mascot_empty_state),
-                contentDescription = null,
-                modifier = Modifier.size(112.dp),
+            MeadowPortrait(MascotMood.EMPTY, size = 104.dp)
+            Text(
+                text = "Noch keine Ausgaben",
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
             )
-            Text(text = "Noch keine Ausgaben", style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = "Mit + trägst du eure erste Ausgabe ein.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                textAlign = TextAlign.Center,
+            )
         }
     }
 }

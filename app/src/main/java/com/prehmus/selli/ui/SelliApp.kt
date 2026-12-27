@@ -26,10 +26,10 @@ sealed interface SelliDeepLink {
     /** Zieltermin einer angetippten Wir-Zeit-Benachrichtigung. */
     data class Event(val day: LocalDate, val eventKey: EventKey) : SelliDeepLink
 
-    /** Neue Ausgabe des Partners — Ziel ist einfach der Kosten-Tab. */
+    /** Öffnet bei einer neuen Ausgabe die Kosten unter „Wir“. */
     data object Expenses : SelliDeepLink
 
-    /** Neuer Ideen-Punkt des Partners — Ziel ist der Ideen-Tab mit aufgeklapptem Ordner. */
+    /** Öffnet die Ideen unter „Wir“ mit aufgeklapptem Ordner. */
     data class IdeenFolder(val folderId: String) : SelliDeepLink
 }
 

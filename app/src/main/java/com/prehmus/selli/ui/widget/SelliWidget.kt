@@ -2,7 +2,6 @@ package com.prehmus.selli.ui.widget
 
 import android.content.Context
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
@@ -39,6 +38,10 @@ import com.prehmus.selli.domain.countdown.calculateWirZeitCountdown
 import com.prehmus.selli.domain.model.CalendarEvent
 import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.model.WidgetSnapshot
+import com.prehmus.selli.ui.theme.InkText
+import com.prehmus.selli.ui.theme.InkTextSoft
+import com.prehmus.selli.ui.theme.MilkText
+import com.prehmus.selli.ui.theme.MilkTextSoft
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -47,7 +50,7 @@ import java.util.Locale
 /**
  * Homescreen-Widget: zeigt ohne App-Öffnen, was der/die Partner:in als
  * Nächstes vorhat. Datenversorgung und Hintergrundaktualisierung liefert
- * data/widget (Owner Codex); hier lebt nur die Glance-Darstellung im
+ * data/widget; hier lebt nur die Glance-Darstellung im
  * Selli-Look (warme Karte, Personenfarben-Punkt, Maskottchen-Leerzustand).
  *
  * Bewusste Einschränkung: Glance/RemoteViews können die Nunito-Schrift nicht
@@ -73,8 +76,8 @@ class SelliWidget : GlanceAppWidget() {
 }
 
 // Pendants zu ui/theme/Color.kt als Tag/Nacht-Farbpaare für Glance.
-private val TextPrimary = ColorProvider(day = Color(0xFF3B3439), night = Color(0xFFF1EBE7))
-private val TextSoft = ColorProvider(day = Color(0xFF776E74), night = Color(0xFFB5ABB1))
+private val TextPrimary = ColorProvider(day = InkText, night = MilkText)
+private val TextSoft = ColorProvider(day = InkTextSoft, night = MilkTextSoft)
 
 // Schwellenwerte statt fester Ziel-Größen: Mit SizeMode.Exact bekommen wir die echte aktuelle
 // Höhe, egal in welchen Schritten ein Launcher rastert. Grober Bedarf pro Zeile: eine Zeile
@@ -288,7 +291,7 @@ private fun NextSharedEventRow(event: CalendarEvent?, today: LocalDate) {
 private fun WirZeitCountdownRow(event: CalendarEvent?, now: LocalDateTime) {
     val countdown = calculateWirZeitCountdown(event = event, now = now, includeMinutes = false)
     val mascot = when (countdown.state) {
-        WirZeitCountdownState.WALKING -> R.drawable.mascot_pondering
+        WirZeitCountdownState.WALKING -> R.drawable.mascot_traveling
         WirZeitCountdownState.ARRIVED_TODAY -> R.drawable.mascot_celebrating
         WirZeitCountdownState.NONE_PLANNED -> R.drawable.mascot_empty_state
     }

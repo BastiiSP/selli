@@ -4,7 +4,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.prehmus.selli.domain.location.LiveShareDuration
+import com.prehmus.selli.domain.location.PartnerRoute
+import com.prehmus.selli.domain.location.TravelMode
+import com.prehmus.selli.domain.location.validLocations
+import com.prehmus.selli.domain.model.CloudAccessState
 import com.prehmus.selli.domain.model.LocationFeedEvent
+import com.prehmus.selli.domain.model.Person
 import com.prehmus.selli.domain.model.PersonLocation
 import com.prehmus.selli.domain.repository.CloudSessionRepository
 import com.prehmus.selli.domain.repository.LiveShareController
@@ -13,6 +18,7 @@ import com.prehmus.selli.domain.repository.LocationRepository
 import com.prehmus.selli.domain.repository.OwnLiveShareState
 import com.prehmus.selli.ui.components.CloudIssue
 import com.prehmus.selli.ui.components.toCloudIssue
+import java.time.Instant
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -39,6 +45,15 @@ data class LocationUiState(
 
 enum class LiveStartProblem { MISSING_PRECISE_PERMISSION, NOT_CONFIGURED }
 
+internal fun LocationUiState.partnerRoute(
+    ownPerson: Person,
+    access: CloudAccessState,
+    now: Instant,
+): PartnerRoute? {
+    if (!isConfigured || !hasLoaded || loadIssue != null || access != CloudAccessState.CONNECTED) return null
+    return PartnerRoute.from(locations, ownPerson, now)
+}
+
 /**
  * Beobachtet die Positionen beider Personen und die eigene Live-Freigabe. Bewusst schlank: die
  * Erfassung der eigenen Position und die Live-Taktung macht der Foreground-Service, nicht dieses
@@ -57,6 +72,18 @@ class LocationViewModel(
 
     private val _uiState = MutableStateFlow(LocationUiState(isConfigured = isConfigured))
     val uiState: StateFlow<LocationUiState> = _uiState.asStateFlow()
+    internal val accessState get() = cloudSession.accessState
+
+    // Der Feed kann bereits weiter sein als das zuletzt gezeichnete Sheet.
+    internal fun checkedRouteUrl(
+        ownPerson: Person,
+        shown: PartnerRoute,
+        mode: TravelMode,
+        now: Instant,
+    ): String? {
+        val current = uiState.value.partnerRoute(ownPerson, accessState.value, now)
+        return current?.takeIf { it == shown }?.mapsUrl(mode)
+    }
 
     private var feedJob: Job? = null
 
@@ -104,7 +131,7 @@ class LocationViewModel(
         repository.observeLocationFeed().collect { event ->
             when (event) {
                 is LocationFeedEvent.Loaded -> _uiState.update {
-                    it.copy(locations = event.locations, hasLoaded = true, loadIssue = null)
+                    it.copy(locations = event.locations.validLocations(), hasLoaded = true, loadIssue = null)
                 }
                 is LocationFeedEvent.Failed -> _uiState.update {
                     it.copy(loadIssue = event.error.toCloudIssue())

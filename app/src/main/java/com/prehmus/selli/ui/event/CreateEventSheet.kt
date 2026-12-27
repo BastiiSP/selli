@@ -4,13 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
@@ -40,7 +42,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.prehmus.selli.domain.model.EventCategory
@@ -50,7 +53,10 @@ import com.prehmus.selli.domain.model.RecurrenceFrequency
 import com.prehmus.selli.domain.repository.PlaceSuggestionRepository
 import com.prehmus.selli.ui.components.CategorySelector
 import com.prehmus.selli.ui.components.LocationAutocompleteField
+import com.prehmus.selli.ui.components.StoryArt
+import com.prehmus.selli.ui.components.StoryMotif
 import com.prehmus.selli.ui.components.scrollIntoViewOnFocus
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.theme.onAccentColor
 import com.prehmus.selli.ui.theme.selliGradient
 import java.time.Duration
@@ -124,10 +130,14 @@ fun CreateEventSheet(
             isDateRangeValid &&
             isRecurrenceValid
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .storyPaper()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 20.dp)
@@ -135,7 +145,7 @@ fun CreateEventSheet(
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(text = "Neuer Termin", style = MaterialTheme.typography.headlineSmall)
+            EventSheetTitle("Neuer Termin")
 
             OutlinedTextField(
                 value = title,
@@ -480,10 +490,11 @@ private fun RecurrencePicker(
 private val UntilFormat = DateTimeFormatter.ofPattern("d.M.yyyy", Locale.GERMAN)
 
 /**
- * Eine Zeile „Von"/„Bis" mit Datums- und Uhrzeit-Auswahl. Das Datum bekommt mehr
- * Platz als die Uhrzeit; das Label steht davor, damit beide Buttons kurz bleiben.
+ * Datums- und Uhrzeit-Auswahl für „Von" und „Bis". Bei großer Schrift oder
+ * schmaler Ansicht wandert der zweite Button in die nächste Zeile.
  * Wird von Anlegen- und Bearbeiten-Sheet geteilt.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun DateTimeRow(
     label: String,
@@ -494,35 +505,44 @@ internal fun DateTimeRow(
     modifier: Modifier = Modifier,
 ) {
     val compactPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
-    Row(
+    FlowRow(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             style = MaterialTheme.typography.titleSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.width(34.dp),
+            modifier = Modifier.align(Alignment.CenterVertically),
         )
         OutlinedButton(
             onClick = onPickDay,
             contentPadding = compactPadding,
-            modifier = Modifier.weight(2f),
         ) {
-            Text(
-                text = day.format(CompactDateFormat),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Text(text = day.format(CompactDateFormat))
         }
         OutlinedButton(
             onClick = onPickTime,
             contentPadding = compactPadding,
-            modifier = Modifier.weight(1f),
         ) {
-            Text(text = time.format(TimeFormat), maxLines = 1)
+            Text(text = time.format(TimeFormat))
         }
+    }
+}
+
+@Composable
+internal fun EventSheetTitle(title: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.weight(1f).semantics { heading() },
+        )
+        StoryArt(StoryMotif.CALENDAR, Modifier.size(44.dp))
     }
 }
 

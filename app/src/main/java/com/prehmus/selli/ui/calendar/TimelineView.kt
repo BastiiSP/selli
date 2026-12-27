@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -156,25 +156,27 @@ private fun DayHeaderCell(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN),
+            text = day.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix("."),
             style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            softWrap = false,
             color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
         )
         // "Heute" trägt einen Verlaufs-Kreis; die reine Auswahl bleibt ein weicher Ring.
         Box(
             modifier = Modifier
                 .padding(top = 3.dp)
-                .size(30.dp)
+                .sizeIn(minWidth = 30.dp, minHeight = 30.dp)
                 .then(
                     when {
                         isToday -> Modifier.background(selliGradient(), CircleShape)
-                        isSelected -> Modifier.background(
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            CircleShape,
-                        )
+                        isSelected -> Modifier
+                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
+                            .border(1.dp, selliGradient(), CircleShape)
                         else -> Modifier
                     }
-                ),
+                )
+                .padding(horizontal = 4.dp, vertical = 2.dp),
             contentAlignment = Alignment.Center,
         ) {
             Text(
@@ -267,7 +269,7 @@ private fun HourGridDivider(modifier: Modifier = Modifier) {
         modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(MaterialTheme.colorScheme.outlineVariant),
+            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)),
     )
 }
 
@@ -303,8 +305,8 @@ private fun DayColumn(
     onEventClick: (CalendarEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val hourLineColor = MaterialTheme.colorScheme.outlineVariant
-    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+    val hourLineColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f)
+    val borderColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.14f)
     val nowColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(

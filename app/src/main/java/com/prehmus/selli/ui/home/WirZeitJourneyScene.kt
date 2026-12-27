@@ -1,72 +1,66 @@
 package com.prehmus.selli.ui.home
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.FloatState
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.PathMeasure
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.imageResource
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.R
 import com.prehmus.selli.domain.countdown.WirZeitCountdown
 import com.prehmus.selli.domain.countdown.WirZeitCountdownState
-import com.prehmus.selli.ui.theme.onAccentColor
-import com.prehmus.selli.ui.theme.selliGradient
-import kotlin.math.roundToInt
+import com.prehmus.selli.domain.model.Person
+import com.prehmus.selli.ui.components.rememberReducedMotion
+import com.prehmus.selli.ui.theme.InkText
+import com.prehmus.selli.ui.theme.MilkText
+import com.prehmus.selli.ui.theme.NightBackground
+import com.prehmus.selli.ui.theme.WarmSurface
+import com.prehmus.selli.ui.theme.personColor
+
 /**
- * Wir-Zeit-Countdown als Wanderweg-Szene. Unverändert aus dem früheren Kalender-Header
- * übernommen (dort ab 05.08.2026 in Betrieb) und nur ins Homescreen-Paket verschoben.
+ * Wir-Zeit-Countdown als räumliche Reise: Selli wandert über eine schwebende Insel zum Herztor,
+ * der Flussgeist treibt über dem Teich, darunter zieht ein Wolkenmeer. Die Szene ist echte
+ * Perspektivprojektion (siehe [JourneyProjector]) mit Tiefenstaffelung, Licht, Schatten und
+ * langsamer Kameraparallaxe — gezeichnet nativ im Canvas, ohne Bildverformung.
  *
- * Wichtig: Die Szene ist durchgehend auf [onAccentColor] gebaut und gehört damit auf eine
- * Fläche mit [selliGradient] oder Personenfarbe — auf warmem Hintergrund wäre sie unlesbar.
+ * Die Überschrift erhält entsprechend ihrer tatsächlichen Höhe einen eigenen Farbverlauf.
+ *
+ * Die Szene füllt ihren Container vollständig und übernimmt Innenabstände, Text, Klickfläche und
+ * Begleitfigur selbst; kompakte Höhen, schmale Displays und große Schrift sind berücksichtigt.
  */
 internal const val SYNC_LABEL = "Selli sammelt eure Termine ein …"
 
@@ -76,446 +70,253 @@ internal fun WirZeitCountdownScene(
     isSyncing: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    // Im früheren Header waren 84 dp das Maximum; auf dem Homescreen ist Platz für mehr.
-    sceneHeight: Dp = 84.dp,
 ) {
-    Surface(
-        onClick = onClick,
-        color = Color.Transparent,
-        modifier = modifier.fillMaxWidth(),
+    val mood = countdown.state.toJourneyMood()
+    val headline = journeyHeadline(countdown, isSyncing)
+    val stateText = if (isSyncing) null else journeyStateDescription(countdown)
+    val action = if (mood == JourneyMood.PONDERING) "Kalender öffnen" else "Wir-Zeit öffnen"
+    BoxWithConstraints(
+        modifier = modifier
+            .semantics(mergeDescendants = true) {
+                if (stateText != null) stateDescription = stateText
+            }
+            .clickable(role = Role.Button, onClickLabel = action, onClick = onClick),
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            val expandedPrimaryText = when {
-                isSyncing -> SYNC_LABEL
-                countdown.state == WirZeitCountdownState.WALKING -> countdown.remainingText
-                countdown.state == WirZeitCountdownState.ARRIVED_TODAY -> "Heute ist eure Wir-Zeit!"
-                else -> "Noch keine Wir-Zeit geplant"
-            }
-            val expandedSecondaryText = if (
-                !isSyncing && countdown.state == WirZeitCountdownState.WALKING
-            ) {
-                "bis zur nächsten Wir-Zeit"
-            } else {
-                null
-            }
-
-            Text(
-                text = expandedPrimaryText,
-                style = MaterialTheme.typography.titleMedium,
-                color = onAccentColor(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+        Image(
+            painter = painterResource(R.drawable.story_sky),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.matchParentSize(),
+        )
+        val narrow = maxWidth < 300.dp
+        val compact = maxHeight < 250.dp
+        val roomy = !narrow && maxHeight >= 280.dp && LocalDensity.current.fontScale <= 1.3f
+        Column(modifier = Modifier.fillMaxSize()) {
+            JourneyHeadlineText(
+                headline = headline,
+                roomy = roomy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .headlineMist()
+                    .padding(horizontal = if (narrow) 14.dp else 20.dp)
+                    .padding(top = if (compact) 10.dp else 16.dp),
             )
-            if (expandedSecondaryText != null) {
-                Text(
-                    text = expandedSecondaryText,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = onAccentColor().copy(alpha = 0.85f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(top = 1.dp),
-                )
-            }
-
-            AnimatedContent(
-                targetState = countdown,
-                transitionSpec = {
-                    fadeIn(
-                        animationSpec = tween(
-                            durationMillis = 360,
-                            easing = FastOutSlowInEasing,
-                        ),
-                    ) togetherWith fadeOut(
-                        animationSpec = tween(durationMillis = 240),
-                    )
-                },
-                contentKey = { it.state },
-                label = "wirZeitSceneState",
-            ) { sceneCountdown ->
-                WirZeitJourneyScene(
-                    countdown = sceneCountdown,
-                    isSyncing = isSyncing,
-                    sceneHeight = sceneHeight,
-                )
-            }
+            // Die volle Breite gehört dem Himmel. Nur der Text braucht seitliche Ränder.
+            JourneyStage(
+                mood = mood,
+                walkingProgress = countdown.progress,
+                isSyncing = isSyncing,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+            )
         }
+    }
+}
+
+@Immutable
+private data class JourneyHeadline(val primary: String, val secondary: String?)
+
+private fun journeyHeadline(countdown: WirZeitCountdown, isSyncing: Boolean): JourneyHeadline {
+    val primary = when {
+        isSyncing -> SYNC_LABEL
+        countdown.state == WirZeitCountdownState.WALKING -> countdown.remainingText.replaceFirstChar { it.uppercase() }
+        countdown.state == WirZeitCountdownState.ARRIVED_TODAY -> "Heute ist eure Wir-Zeit!"
+        else -> "Noch keine Wir-Zeit geplant"
+    }
+    val secondary = when {
+        isSyncing -> null
+        countdown.state == WirZeitCountdownState.WALKING -> "bis zur nächsten Wir-Zeit"
+        countdown.state == WirZeitCountdownState.ARRIVED_TODAY -> "Selli ist schon am Herztor"
+        else -> "Im Kalender planen"
+    }
+    return JourneyHeadline(primary, secondary)
+}
+
+/** TalkBack-Zustand ergänzend zum vorgelesenen Text: wo Selli auf dem Weg steht. */
+private fun journeyStateDescription(countdown: WirZeitCountdown): String = when (countdown.state) {
+    WirZeitCountdownState.WALKING -> {
+        val percent = (countdown.progress * 100f).toInt().coerceIn(0, 99)
+        if (percent <= 0) "Selli steht noch am Anfang des Weges" else "Selli hat $percent Prozent des Weges geschafft"
+    }
+    WirZeitCountdownState.ARRIVED_TODAY -> "Selli ist am Herztor angekommen"
+    WirZeitCountdownState.NONE_PLANNED -> "Selli wartet am Anfang des Weges"
+}
+
+private fun WirZeitCountdownState.toJourneyMood(): JourneyMood = when (this) {
+    WirZeitCountdownState.WALKING -> JourneyMood.WALKING
+    WirZeitCountdownState.ARRIVED_TODAY -> JourneyMood.ARRIVED
+    WirZeitCountdownState.NONE_PLANNED -> JourneyMood.PONDERING
+}
+
+@Composable
+private fun Modifier.headlineMist(): Modifier {
+    val tint = if (isSystemInDarkTheme()) NightBackground else WarmSurface
+    return drawWithCache {
+        val fade = 32.dp.toPx().coerceAtMost(size.height * 0.6f)
+        val height = size.height + fade
+        val mist = Brush.verticalGradient(
+            0f to tint.copy(alpha = 0.86f),
+            (size.height / height) to tint.copy(alpha = 0.76f),
+            1f to Color.Transparent,
+            endY = height,
+        )
+        onDrawBehind { drawRect(mist, size = Size(size.width, height)) }
     }
 }
 
 @Composable
-private fun WirZeitJourneyScene(
-    countdown: WirZeitCountdown,
-    isSyncing: Boolean,
-    sceneHeight: Dp,
-) {
-    val mascotSize = 50.dp
-    val goalSize = 34.dp
-    val density = LocalDensity.current
-    val accentColor = onAccentColor()
-    val sceneMotion = rememberInfiniteTransition(label = "wirZeitSceneMotion")
-    val cloudPhaseNear = sceneMotion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 26_000, easing = LinearEasing),
-        ),
-        label = "nearCloudDrift",
-    )
-    val cloudPhaseFar = sceneMotion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 34_000, easing = LinearEasing),
-        ),
-        label = "farCloudDrift",
-    )
-    val cloudPhaseHigh = sceneMotion.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 41_000, easing = LinearEasing),
-        ),
-        label = "highCloudDrift",
-    )
-    val mascotBob = sceneMotion.animateFloat(
-        initialValue = -1f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2_200, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "journeyMascotBob",
-    )
-    val heartPulse = sceneMotion.animateFloat(
-        initialValue = 1f,
-        targetValue = 1.12f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1_600, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse,
-        ),
-        label = "arrivalHeartPulse",
-    )
-
-    val targetProgress = when (countdown.state) {
-        WirZeitCountdownState.ARRIVED_TODAY -> 1f
-        WirZeitCountdownState.WALKING -> countdown.progress.coerceIn(0f, 1f)
-        WirZeitCountdownState.NONE_PLANNED -> 0f
-    }
-    var progressTarget by remember(countdown.state) { mutableFloatStateOf(0f) }
-    LaunchedEffect(targetProgress) {
-        progressTarget = targetProgress
-    }
-    val animatedProgress = animateFloatAsState(
-        targetValue = progressTarget,
-        animationSpec = tween(durationMillis = 1_100, easing = FastOutSlowInEasing),
-        label = "journeyProgress",
-    )
-
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(sceneHeight),
-    ) {
-        val sceneWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(0f)
-        val sceneHeightPx = with(density) { sceneHeight.toPx() }
-        val routeInsetPx = with(density) { 26.dp.toPx() }
-        val mascotSizePx = with(density) { mascotSize.toPx() }
-        val goalSizePx = with(density) { goalSize.toPx() }
-        val mascotBobAmplitudePx = with(density) { 1.dp.toPx() }
-        val bottomInsetPx = with(density) { 3.dp.toPx() }
-        val journeyPath = remember(sceneWidthPx, sceneHeightPx, routeInsetPx) {
-            createJourneyPath(
-                width = sceneWidthPx,
-                height = sceneHeightPx,
-                horizontalInset = routeInsetPx,
-            )
-        }
-        val pathMeasure = remember(journeyPath) {
-            PathMeasure().apply { setPath(journeyPath, forceClosed = false) }
-        }
-        val traveledPath = remember(journeyPath) { Path() }
-        val remainingPath = remember(journeyPath) { Path() }
-        val showsJourney = countdown.state != WirZeitCountdownState.NONE_PLANNED
-
-        Canvas(modifier = Modifier.matchParentSize()) {
-            val nearCloudWidth = 46.dp.toPx()
-            val nearCloudHeight = 26.dp.toPx()
-            drawSoftCloud(
-                color = accentColor.copy(alpha = 0.24f),
-                x = loopingCloudX(
-                    phase = cloudPhaseNear.value,
-                    startFraction = 0.08f,
-                    sceneWidth = size.width,
-                    cloudWidth = nearCloudWidth,
-                ),
-                top = 0.dp.toPx(),
-                width = nearCloudWidth,
-                height = nearCloudHeight,
-            )
-
-            val farCloudWidth = 34.dp.toPx()
-            val farCloudHeight = 19.dp.toPx()
-            drawSoftCloud(
-                color = accentColor.copy(alpha = 0.20f),
-                x = loopingCloudX(
-                    phase = cloudPhaseFar.value,
-                    startFraction = 0.48f,
-                    sceneWidth = size.width,
-                    cloudWidth = farCloudWidth,
-                ),
-                top = 7.dp.toPx(),
-                width = farCloudWidth,
-                height = farCloudHeight,
-            )
-
-            val highCloudWidth = 54.dp.toPx()
-            val highCloudHeight = 30.dp.toPx()
-            drawSoftCloud(
-                color = accentColor.copy(alpha = 0.27f),
-                x = loopingCloudX(
-                    phase = cloudPhaseHigh.value,
-                    startFraction = 0.60f,
-                    sceneWidth = size.width,
-                    cloudWidth = highCloudWidth,
-                ),
-                top = (-2).dp.toPx(),
-                width = highCloudWidth,
-                height = highCloudHeight,
-            )
-
-            if (!showsJourney) {
-                val shadowWidth = 42.dp.toPx()
-                val shadowHeight = 5.dp.toPx()
-                drawOval(
-                    color = accentColor.copy(alpha = 0.12f),
-                    topLeft = Offset(
-                        x = size.width / 2f - shadowWidth / 2f,
-                        y = size.height - 8.dp.toPx(),
-                    ),
-                    size = Size(shadowWidth, shadowHeight),
-                )
-            }
-
-            if (showsJourney && pathMeasure.length > 0f) {
-                val traveledDistance = animatedProgress.value.coerceIn(0f, 1f) * pathMeasure.length
-                traveledPath.reset()
-                remainingPath.reset()
-                pathMeasure.getSegment(
-                    startDistance = traveledDistance,
-                    stopDistance = pathMeasure.length,
-                    destination = remainingPath,
-                    startWithMoveTo = true,
-                )
-                pathMeasure.getSegment(
-                    startDistance = 0f,
-                    stopDistance = traveledDistance,
-                    destination = traveledPath,
-                    startWithMoveTo = true,
-                )
-
-                drawPath(
-                    path = remainingPath,
-                    color = accentColor.copy(alpha = 0.27f),
-                    style = Stroke(
-                        width = 4.dp.toPx(),
-                        cap = StrokeCap.Round,
-                        pathEffect = PathEffect.dashPathEffect(
-                            intervals = floatArrayOf(5.dp.toPx(), 10.dp.toPx()),
-                        ),
-                    ),
-                )
-                drawPath(
-                    path = traveledPath,
-                    color = accentColor.copy(alpha = 0.68f),
-                    style = Stroke(
-                        width = 5.dp.toPx(),
-                        cap = StrokeCap.Round,
-                    ),
-                )
-            }
-        }
-
-        if (showsJourney) {
-            Box(
-                modifier = Modifier
-                    .offset {
-                        val endpoint = pathPosition(
-                            pathMeasure = pathMeasure,
-                            progress = 1f,
-                            fallback = Offset(
-                                sceneWidthPx - routeInsetPx,
-                                sceneHeightPx * 0.28f,
-                            ),
-                        )
-                        IntOffset(
-                            x = (endpoint.x - goalSizePx / 2f).roundToInt(),
-                            y = (endpoint.y - goalSizePx / 2f).roundToInt(),
-                        )
-                    }
-                    .size(goalSize)
-                    .graphicsLayer {
-                        val scale = if (countdown.state == WirZeitCountdownState.ARRIVED_TODAY) {
-                            heartPulse.value
-                        } else {
-                            1f
-                        }
-                        scaleX = scale
-                        scaleY = scale
-                    }
-                    .background(accentColor.copy(alpha = 0.18f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Filled.Favorite,
-                    contentDescription = "Ziel der nächsten Wir-Zeit",
-                    tint = accentColor.copy(alpha = 0.92f),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-
-        val mascotDrawable = when {
-            isSyncing -> R.drawable.mascot_loading
-            countdown.state == WirZeitCountdownState.WALKING -> R.drawable.mascot_traveling
-            countdown.state == WirZeitCountdownState.ARRIVED_TODAY -> R.drawable.mascot_celebrating
-            else -> R.drawable.mascot_pondering
-        }
-        Image(
-            painter = painterResource(mascotDrawable),
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .offset {
-                    val position = if (showsJourney) {
-                        val pathLength = pathMeasure.length
-                        val goalRadiusPx = goalSizePx / 2f
-                        val maximumMascotDistance = (
-                            pathLength - (goalRadiusPx + mascotSizePx * 0.45f)
-                        ).coerceAtLeast(0f)
-                        val mascotDistance = (
-                            animatedProgress.value.coerceIn(0f, 1f) * pathLength
-                        ).coerceAtMost(maximumMascotDistance)
-                        pathPositionAtDistance(
-                            pathMeasure = pathMeasure,
-                            distance = mascotDistance,
-                            fallback = Offset(routeInsetPx, sceneHeightPx * 0.90f),
-                        )
-                    } else {
-                        Offset(sceneWidthPx / 2f, sceneHeightPx - bottomInsetPx)
-                    }
-                    val bobOffset = if (
-                        countdown.state == WirZeitCountdownState.NONE_PLANNED && !isSyncing
-                    ) {
-                        0f
-                    } else {
-                        mascotBob.value * mascotBobAmplitudePx
-                    }
-                    IntOffset(
-                        x = (position.x - mascotSizePx / 2f).roundToInt(),
-                        y = (position.y - mascotSizePx + bobOffset).roundToInt(),
-                    )
-                }
-                .size(mascotSize),
+private fun JourneyHeadlineText(headline: JourneyHeadline, roomy: Boolean, modifier: Modifier) {
+    val ink = if (isSystemInDarkTheme()) MilkText else InkText
+    // Vollständiger Text auch bei großer Systemschrift. Nur das Bild teilt sich den Restplatz ein.
+    Column(modifier = modifier) {
+        Text(
+            text = headline.primary,
+            style = if (roomy) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+            color = ink,
         )
+        headline.secondary?.let { secondary ->
+            Text(
+                text = secondary,
+                style = MaterialTheme.typography.labelMedium,
+                color = ink,
+                modifier = Modifier.padding(top = 2.dp),
+            )
+        }
     }
 }
 
-private fun createJourneyPath(
-    width: Float,
-    height: Float,
-    horizontalInset: Float,
-): Path = Path().apply {
-    if (width <= 0f || height <= 0f) return@apply
-
-    val startX = horizontalInset.coerceAtMost(width / 2f)
-    val endX = (width - horizontalInset).coerceAtLeast(startX)
-    moveTo(startX, height * 0.90f)
-    cubicTo(
-        width * 0.30f,
-        height * 0.84f,
-        width * 0.60f,
-        height * 0.34f,
-        endX,
-        height * 0.28f,
-    )
-}
-
-private fun pathPosition(
-    pathMeasure: PathMeasure,
-    progress: Float,
-    fallback: Offset,
-): Offset = if (pathMeasure.length > 0f) {
-    pathMeasure.getPosition(progress.coerceIn(0f, 1f) * pathMeasure.length)
-} else {
-    fallback
-}
-
-private fun pathPositionAtDistance(
-    pathMeasure: PathMeasure,
-    distance: Float,
-    fallback: Offset,
-): Offset = if (pathMeasure.length > 0f) {
-    pathMeasure.getPosition(distance.coerceIn(0f, pathMeasure.length))
-} else {
-    fallback
-}
-
-private fun loopingCloudX(
-    phase: Float,
-    startFraction: Float,
-    sceneWidth: Float,
-    cloudWidth: Float,
-): Float {
-    val travelWidth = sceneWidth + cloudWidth
-    if (travelWidth <= 0f) return -cloudWidth
-
-    val wrappedPhase = (phase + startFraction) % 1f
-    return wrappedPhase * travelWidth - cloudWidth
-}
-
-private fun DrawScope.drawSoftCloud(
-    color: Color,
-    x: Float,
-    top: Float,
-    width: Float,
-    height: Float,
+/**
+ * Die eigentliche 3D-Bühne. Animierte Werte (Zeit, Übergänge) werden erst im
+ * Draw-Block gelesen: ein Frame zeichnet neu, komponiert aber nicht neu. Die Zeitschleife läuft
+ * gedrosselt auf ~30 fps und endet mit der Komposition bzw. bei ausgeschalteten Animationen.
+ */
+@Composable
+private fun JourneyStage(
+    mood: JourneyMood,
+    walkingProgress: Float,
+    isSyncing: Boolean,
+    modifier: Modifier = Modifier,
 ) {
-    val baseline = top + height
-    val leftRadius = height * 0.30f
-    drawCircle(
-        color = color,
-        radius = leftRadius,
-        center = Offset(
-            x = x + width * 0.20f,
-            y = baseline - leftRadius,
-        ),
+    val reduceMotion = rememberReducedMotion()
+    val dark = isSystemInDarkTheme()
+    val purple = personColor(Person.MELLI)
+    val green = personColor(Person.BASTI)
+    val palette = remember(dark, purple, green) { JourneyPalette(dark, purple, green) }
+    val terrain = ImageBitmap.imageResource(R.drawable.story_terrain)
+    val renderer = remember(terrain) { JourneyRenderer(JourneyWorld(), terrain) }
+    val frame = remember { JourneyFrame() }
+    val clock = rememberSceneClock(running = !reduceMotion)
+
+    val targetProgress = when (mood) {
+        JourneyMood.WALKING -> walkingProgress.coerceIn(0f, 1f)
+        JourneyMood.ARRIVED -> 1f
+        JourneyMood.PONDERING -> 0f
+    }
+    // Ein Wechsel des Termins kann auch zwei nahe Werte liefern. Die Wegstrecke deshalb
+    // immer direkt aus dem Kalender übernehmen und nur die Darstellung überblenden.
+    val goalPresence = animateFloatAsState(
+        targetValue = if (mood == JourneyMood.PONDERING) 0f else 1f,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 600),
+        label = "journeyGoalPresence",
     )
-    val centerRadius = height * 0.43f
-    drawCircle(
-        color = color,
-        radius = centerRadius,
-        center = Offset(
-            x = x + width * 0.39f,
-            y = baseline - centerRadius,
-        ),
+    val celebrate = animateFloatAsState(
+        targetValue = if (mood == JourneyMood.ARRIVED) 1f else 0f,
+        animationSpec = tween(durationMillis = if (reduceMotion) 0 else 700),
+        label = "journeyCelebrate",
     )
-    val rightCenterRadius = height * 0.36f
-    drawCircle(
-        color = color,
-        radius = rightCenterRadius,
-        center = Offset(
-            x = x + width * 0.60f,
-            y = baseline - rightCenterRadius,
-        ),
-    )
-    val rightRadius = height * 0.28f
-    drawCircle(
-        color = color,
-        radius = rightRadius,
-        center = Offset(
-            x = x + width * 0.80f,
-            y = baseline - rightRadius,
-        ),
-    )
+
+    val poseRes = when {
+        isSyncing -> R.drawable.mascot_loading
+        mood == JourneyMood.WALKING -> R.drawable.mascot_traveling
+        mood == JourneyMood.ARRIVED -> R.drawable.mascot_celebrating
+        else -> R.drawable.mascot_pondering
+    }
+    val bitmap = ImageBitmap.imageResource(poseRes)
+    val pose = remember(bitmap, poseRes) {
+        // Fußpunkte im transparenten Rand der jeweiligen 512-px-Originale.
+        when (poseRes) {
+            R.drawable.mascot_traveling -> JourneyPose(bitmap, foot = 0.80f, traveling = true)
+            R.drawable.mascot_pondering -> JourneyPose(bitmap, foot = 0.92f)
+            else -> JourneyPose(bitmap, foot = 0.87f)
+        }
+    }
+    val poseFade = remember(reduceMotion) { PoseCrossfade(pose) }
+    LaunchedEffect(pose, reduceMotion) { poseFade.show(pose, instant = reduceMotion) }
+    val spirit = ImageBitmap.imageResource(R.drawable.spirit_river)
+
+    Canvas(modifier = modifier.clipToBounds()) {
+        frame.time = clock.floatValue
+        frame.mood = mood
+        frame.syncing = isSyncing
+        frame.progress = targetProgress
+        frame.goalPresence = goalPresence.value
+        frame.celebrate = celebrate.value
+        frame.pose = if (reduceMotion) pose else poseFade.current
+        frame.previousPose = poseFade.previous
+        frame.poseBlend = poseFade.blend.value
+        frame.spirit = spirit
+        frame.animated = !reduceMotion
+        renderer.draw(this, palette, frame)
+    }
 }
 
+/** Sanfter Posenwechsel (z. B. Wandern → Laden) statt hartem Bildsprung. */
+@Stable
+private class PoseCrossfade(initial: JourneyPose) {
+    var current by mutableStateOf(initial)
+        private set
+    var previous by mutableStateOf<JourneyPose?>(null)
+        private set
+    val blend = Animatable(1f)
+
+    suspend fun show(next: JourneyPose, instant: Boolean) {
+        if (next === current) return
+        previous = current
+        current = next
+        if (instant) {
+            blend.snapTo(1f)
+            previous = null
+            return
+        }
+        blend.snapTo(0f)
+        try {
+            blend.animateTo(1f, tween(durationMillis = POSE_FADE_MS))
+        } finally {
+            previous = null
+        }
+    }
+}
+
+/**
+ * Szenenzeit in Sekunden, gedrosselt auf ~30 fps. Ohne Bewegung steht sie auf einer ruhigen
+ * Ausgangspose. Der gemeinsame Zeitursprung vermeidet Sprünge bei langen Sitzungen.
+ */
+@Composable
+internal fun rememberSceneClock(running: Boolean): FloatState {
+    val clock = remember { mutableFloatStateOf(SCENE_REST_TIME) }
+    LaunchedEffect(running) {
+        if (!running) {
+            clock.floatValue = SCENE_REST_TIME
+            return@LaunchedEffect
+        }
+        var origin = -1L
+        var lastTick = -1L
+        while (true) {
+            withInfiniteAnimationFrameNanos { now ->
+                if (origin < 0L) origin = now
+                // Feste Zeitfenster vermeiden, dass kleine Verzögerungen den nächsten
+                // Frame auslassen. Auch nach einer Pause bleibt das Tempo gleich.
+                val elapsed = now - origin
+                val tick = elapsed / SCENE_FRAME_INTERVAL_NANOS
+                if (tick != lastTick) {
+                    lastTick = tick
+                    clock.floatValue = SCENE_REST_TIME + elapsed / 1_000_000_000f
+                }
+            }
+        }
+    }
+    return clock
+}
+
+private const val POSE_FADE_MS = 320
+private const val SCENE_REST_TIME = 2.4f
+private const val SCENE_FRAME_INTERVAL_NANOS = 1_000_000_000L / 30

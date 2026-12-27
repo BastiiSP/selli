@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -21,6 +20,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,8 +34,9 @@ import com.prehmus.selli.domain.model.CustomizationTarget
 import com.prehmus.selli.domain.model.EventCategory
 import com.prehmus.selli.domain.model.EventCustomization
 import com.prehmus.selli.ui.components.MascotMood
-import com.prehmus.selli.ui.components.SelliMascot
+import com.prehmus.selli.ui.components.MeadowPortrait
 import com.prehmus.selli.ui.components.label
+import com.prehmus.selli.ui.components.storyPaper
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -54,49 +55,54 @@ fun CustomizationManagerSheet(
     onDelete: (CustomizationTarget) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    ModalBottomSheet(onDismissRequest = onDismiss) {
-        Column(
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
+                .storyPaper()
                 .padding(horizontal = 20.dp)
                 .navigationBarsPadding()
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "Ausgeblendet & angepasst",
-                style = MaterialTheme.typography.headlineSmall,
-            )
-            Text(
-                text = "Diese Änderungen gelten nur in Selli. Entfernst du einen Eintrag, zeigt Selli wieder das Original aus dem Kalender.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-
+            item {
+                EventSheetTitle("Ausgeblendet & angepasst")
+            }
+            item {
+                Text(
+                    text = "Diese Änderungen gelten nur in Selli. Entfernst du einen Eintrag, zeigt Selli wieder das Original aus dem Kalender.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             if (customizations.isEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    SelliMascot(mood = MascotMood.EMPTY, modifier = Modifier.size(72.dp))
-                    Text(
-                        text = "Nichts ausgeblendet, nichts angepasst.",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            } else {
-                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(customizations, key = { it.target.toString() }) { customization ->
-                        CustomizationRow(
-                            customization = customization,
-                            onRemove = onRemove,
-                            onDelete = onDelete,
+                item {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        MeadowPortrait(MascotMood.EMPTY, size = 86.dp)
+                        Text(
+                            text = "Nichts ausgeblendet, nichts angepasst.",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                }
+            } else {
+                items(customizations, key = { it.target.toString() }) { customization ->
+                    CustomizationRow(
+                        customization = customization,
+                        onRemove = onRemove,
+                        onDelete = onDelete,
+                    )
                 }
             }
         }

@@ -7,7 +7,12 @@ val MAX_LIVE_SHARE_DURATION: Duration = Duration.ofHours(8)
 
 enum class LiveShareDuration(val duration: Duration) {
     MINUTES_15(Duration.ofMinutes(15)),
+    MINUTES_30(Duration.ofMinutes(30)),
     HOUR_1(Duration.ofHours(1)),
+    MINUTES_90(Duration.ofMinutes(90)),
+    HOURS_2(Duration.ofHours(2)),
+    HOURS_4(Duration.ofHours(4)),
+    HOURS_6(Duration.ofHours(6)),
     HOURS_8(MAX_LIVE_SHARE_DURATION),
 }
 

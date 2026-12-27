@@ -22,6 +22,9 @@ class LiveShareLabelsTest {
         assertEquals("noch 1 Std.", formatRemaining(Duration.ofMinutes(60)))
         assertEquals("noch 1 Std. 5 Min.", formatRemaining(Duration.ofMinutes(65)))
         assertEquals("noch 8 Std.", formatRemaining(Duration.ofHours(8)))
+        assertEquals("noch 1 Std. 30 Min.", formatRemaining(Duration.ofMinutes(90)))
+        assertEquals("noch 30 Min.", formatRemaining(Duration.ofMinutes(30)))
+        assertEquals("noch 4 Std.", formatRemaining(Duration.ofHours(4)))
     }
 
     @Test
@@ -77,9 +80,13 @@ class LiveShareLabelsTest {
 
     @Test
     fun `duration labels describe all choices`() {
-        assertEquals("15 Minuten", LiveShareDuration.MINUTES_15.label())
-        assertEquals("1 Stunde", LiveShareDuration.HOUR_1.label())
-        assertEquals("8 Stunden", LiveShareDuration.HOURS_8.label())
+        assertEquals(
+            listOf(
+                "15 Minuten", "30 Minuten", "1 Stunde", "90 Minuten",
+                "2 Stunden", "4 Stunden", "6 Stunden", "8 Stunden",
+            ),
+            LiveShareDuration.entries.map { it.label() },
+        )
     }
 
     private fun location(

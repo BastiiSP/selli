@@ -221,9 +221,9 @@ fun CloudInitialLoading(subject: String, modifier: Modifier = Modifier) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Image(
-                painter = painterResource(R.drawable.mascot_loading),
-                contentDescription = null,
+            SelliMascot(
+                mood = MascotMood.BUSY,
+                decorative = true,
                 modifier = Modifier.size(112.dp),
             )
             Text(

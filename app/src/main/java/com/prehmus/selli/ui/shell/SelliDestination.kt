@@ -1,9 +1,9 @@
 package com.prehmus.selli.ui.shell
 
 /**
- * Die fünf gleichwertigen Ziele der Bottom-Navigation. Die Reihenfolge der Einträge ist
- * zugleich die Reihenfolge in der Leiste — „Wir" sitzt bewusst in der Mitte, weil es das
- * zentrale „auf einen Blick"-Ziel ist.
+ * Die fünf Hauptrouten des Gerüsts. Nicht alle sind Ziele der Bottom-Navigation: Ideen und
+ * Kosten sind seit dem 27.12.2026 Unterseiten von „Wir" (Einstieg über dessen Karten). Was in
+ * der Leiste steht und in welcher Reihenfolge, legt allein [bottomNavigation] fest.
  */
 enum class SelliDestination(val route: String, val label: String) {
     CALENDAR(route = "calendar", label = "Kalender"),
@@ -15,11 +15,17 @@ enum class SelliDestination(val route: String, val label: String) {
 
     companion object {
         /**
-         * Ziel zur Route, oder `null` für unbekannte Routen und für die Einstellungen —
-         * die sind bewusst kein Bottom-Navigation-Ziel.
+         * Die Ziele der unteren Leiste, in Leistenreihenfolge — „Wir" sitzt bewusst in der
+         * Mitte, weil es das zentrale „auf einen Blick"-Ziel ist.
+         */
+        val bottomNavigation: List<SelliDestination> = listOf(CALENDAR, HOME, LOCATION)
+
+        /**
+         * Hauptroute zur Route, oder `null` für unbekannte Routen und für die Einstellungen.
          *
          * Die Ordner-Route zählt als „Ideen": sie zeigt dieselbe Übersicht mit einem
-         * aufgeklappten Ordner, also muss die Leiste auch „Ideen" hervorheben.
+         * aufgeklappten Ordner. Welcher Leistenpunkt hervorgehoben wird, entscheidet
+         * `bottomBarDestinationFor` im Gerüst.
          */
         fun fromRoute(route: String?): SelliDestination? = when (route) {
             IDEEN_FOLDER_ROUTE -> IDEEN
@@ -28,7 +34,7 @@ enum class SelliDestination(val route: String, val label: String) {
     }
 }
 
-/** Profil-/Einstellungsbereich: eigener Vollbild-Screen über dem Bottom-Navigation-Gerüst. */
+/** Profil-/Einstellungsbereich: eigener Vollbild-Screen über dem Gerüst. */
 const val SETTINGS_ROUTE = "settings"
 
 /**

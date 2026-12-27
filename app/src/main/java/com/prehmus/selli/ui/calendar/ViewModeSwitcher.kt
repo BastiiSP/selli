@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -39,10 +40,11 @@ fun ViewModeSwitcher(
     modifier: Modifier = Modifier,
 ) {
     val shape = RoundedCornerShape(14.dp)
+    val largeText = LocalDensity.current.fontScale > 1.5f
     Row(
         modifier = modifier
             .clip(shape)
-            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f), shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.8f), shape)
             .padding(3.dp),
     ) {
         CalendarViewMode.entries.forEach { mode ->
@@ -50,7 +52,8 @@ fun ViewModeSwitcher(
                 label = mode.label(),
                 selected = mode == selected,
                 onClick = { onSelect(mode) },
-                modifier = Modifier.weight(1f),
+                // „Tag“ benötigt weniger Breite als „Woche“ und „Monat“.
+                modifier = Modifier.weight(if (mode == CalendarViewMode.DAY && largeText) 0.72f else 1f),
             )
         }
     }
@@ -65,12 +68,12 @@ private fun SegmentButton(
 ) {
     val shape = RoundedCornerShape(11.dp)
     val background by animateColorAsState(
-        targetValue = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        targetValue = if (selected) MaterialTheme.colorScheme.secondary else Color.Transparent,
         label = "segmentBackground",
     )
     val content by animateColorAsState(
         targetValue = if (selected) {
-            MaterialTheme.colorScheme.onSurface
+            MaterialTheme.colorScheme.onSecondary
         } else {
             MaterialTheme.colorScheme.onSurfaceVariant
         },
@@ -88,7 +91,11 @@ private fun SegmentButton(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = if (LocalDensity.current.fontScale > 1.5f) {
+                    MaterialTheme.typography.labelMedium
+                } else {
+                    MaterialTheme.typography.labelLarge
+                },
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = content,
             )

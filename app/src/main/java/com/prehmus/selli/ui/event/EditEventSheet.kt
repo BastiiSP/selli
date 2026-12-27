@@ -40,6 +40,7 @@ import com.prehmus.selli.domain.model.EventFieldOverrides
 import com.prehmus.selli.domain.repository.PlaceSuggestionRepository
 import com.prehmus.selli.ui.components.LocationAutocompleteField
 import com.prehmus.selli.ui.components.scrollIntoViewOnFocus
+import com.prehmus.selli.ui.components.storyPaper
 import com.prehmus.selli.ui.theme.onAccentColor
 import com.prehmus.selli.ui.theme.selliGradient
 import java.time.Duration
@@ -94,10 +95,14 @@ fun EditEventSheet(
     }
     val isValid = title.isNotBlank() && isTimeRangeValid
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.background,
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .storyPaper()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 20.dp)
@@ -105,10 +110,7 @@ fun EditEventSheet(
                 .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = if (seriesScope) "Serie in Selli anpassen" else "Termin in Selli anpassen",
-                style = MaterialTheme.typography.headlineSmall,
-            )
+            EventSheetTitle(if (seriesScope) "Serie in Selli anpassen" else "Termin in Selli anpassen")
             Text(
                 text = if (seriesScope) {
                     "Gilt für dieses und alle folgenden Vorkommen — nur in Sellis Ansicht."

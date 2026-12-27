@@ -14,12 +14,7 @@ class NextSharedEventSelector {
     fun select(events: List<CalendarEvent>, now: LocalDateTime): CalendarEvent? =
         selectUpcoming(events = events, now = now, limit = 1).firstOrNull()
 
-    /**
-     * Die nächsten [limit] noch nicht beendeten Wir-Zeit-Termine in chronologischer
-     * Reihenfolge — Datenquelle für die Liste „Nächste gemeinsame Termine" auf dem
-     * Homescreen. Filter und Sortierung sind bewusst identisch zu [select], damit
-     * Countdown und Liste nie unterschiedliche Termine für „als nächstes" halten.
-     */
+    /** Bis zu [limit] laufende oder zukünftige Wir-Zeit-Termine in chronologischer Reihenfolge. */
     fun selectUpcoming(
         events: List<CalendarEvent>,
         now: LocalDateTime,

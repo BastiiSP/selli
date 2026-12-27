@@ -10,10 +10,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -21,9 +24,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.prehmus.selli.domain.model.CalendarEvent
+import com.prehmus.selli.domain.model.NoteFolderColor
+import com.prehmus.selli.ui.theme.folderAccentColor
 import com.prehmus.selli.ui.theme.personColor
 import com.prehmus.selli.ui.theme.selliGradient
 import java.time.DayOfWeek
@@ -46,9 +52,21 @@ fun MonthGrid(
     onSelectDay: (LocalDate) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier.fillMaxSize()) {
+    val weeks = buildWeeks(month)
+    val typography = MaterialTheme.typography
+    // Bei wenig Platz bleiben Datum und Markierungen gemeinsam sichtbar.
+    val minimumHeight = with(LocalDensity.current) {
+        val header = typography.labelMedium.lineHeight.toDp() + 12.dp
+        val week = typography.titleSmall.lineHeight.toDp() + 14.dp
+        header + week * weeks.size
+    }
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .heightIn(min = minimumHeight),
+    ) {
         WeekdayHeader()
-        val weeks = buildWeeks(month)
         // Kopf behält seine natürliche Höhe; die Wochenzeilen teilen sich den Rest
         // gleichmäßig per Gewicht (funktioniert automatisch für 5 wie 6 Wochen).
         weeks.forEach { week ->
@@ -78,9 +96,15 @@ private fun WeekdayHeader(modifier: Modifier = Modifier) {
     Row(modifier = modifier.fillMaxWidth()) {
         DayOfWeek.entries.forEach { dayOfWeek ->
             Text(
-                text = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN),
+                text = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.GERMAN).removeSuffix("."),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false,
+                color = if (dayOfWeek == DayOfWeek.SATURDAY || dayOfWeek == DayOfWeek.SUNDAY) {
+                    folderAccentColor(NoteFolderColor.MEADOW)
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .weight(1f)
@@ -102,8 +126,9 @@ private fun DayCell(
 ) {
     val shape = RoundedCornerShape(14.dp)
     val background = when {
-        isSelected -> MaterialTheme.colorScheme.surfaceVariant
-        isToday -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        isSelected -> MaterialTheme.colorScheme.surface
+        isToday -> MaterialTheme.colorScheme.primaryContainer
+        inMonth -> MaterialTheme.colorScheme.surface.copy(alpha = 0.55f)
         else -> MaterialTheme.colorScheme.surface.copy(alpha = 0f)
     }
     val borderBrush: Brush? = if (isSelected) selliGradient() else null
@@ -125,7 +150,7 @@ private fun DayCell(
                 text = day.dayOfMonth.toString(),
                 style = MaterialTheme.typography.titleSmall,
                 color = when {
-                    !inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
+                    !inMonth && !isSelected && !isToday -> MaterialTheme.colorScheme.onSurfaceVariant
                     else -> MaterialTheme.colorScheme.onSurface
                 },
             )
